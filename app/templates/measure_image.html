@@ -1,0 +1,286 @@
+{% extends "base.html" %}
+{% block title %}วิเคราะห์ภาพ U/O/R{% endblock %}
+{% from "_macros.html" import icon %}
+{% block content %}
+<div class="page-head"><div><h1>วิเคราะห์ภาพ U/O/R</h1>
+  <p class="muted">ใส่ภาพจากกล้องตำแหน่งเดิม แล้วลากกรอบ ROI ของแต่ละช่อง กดวิเคราะห์ ตรวจผล แล้วบันทึก</p></div></div>
+
+<div class="gogo-panel" id="gogo-panel">
+  <span class="row" style="gap:8px"><span class="gg-dot"></span><b id="gp-status">GoGo Board ยังไม่เชื่อมต่อ</b></span>
+  <span>อุณหภูมิน้ำ <b class="num" id="gp-temp">–</b> °C</span>
+  <span>แท่น <b id="gp-ir">–</b></span>
+  <span>ขั้น <b class="num" id="gp-state">–</b></span>
+  <span>QC จากบอร์ด <b id="gp-qc">–</b></span>
+  <label class="check" style="margin:0"><input type="checkbox" id="gp-autosnap"> ถ่ายภาพตัวอย่างอัตโนมัติเมื่อบอร์ดส่ง CAPTURE</label>
+  <a class="btn sm" href="/gogo" id="gp-link">เชื่อมต่อ / ตั้งค่า</a>
+</div>
+
+<div class="card">
+  <h2>1. ภาพ</h2>
+  <div class="shots">
+    {% for key, label, hint in [('dark','ภาพมืด (Dark)','ปิด LED · ไม่บังคับ'),('blank','ภาพ Blank *','ภาชนะบรรจุ Blank ทั้งสามช่อง'),('sample','ภาพตัวอย่าง U/O/R *','หลังเกิดสีครบเวลา')] %}
+    <div class="shot">
+      <div class="shot-empty" aria-hidden="true">{{ icon('camera') }}</div>
+      <img id="prev-{{ key }}" alt="">
+      <b>{{ label }}</b><div class="hint">{{ hint }}</div>
+      <div class="row" style="justify-content:center;margin-top:6px">
+        <label class="btn sm" style="margin:0">เลือกไฟล์<input type="file" accept="image/*" data-shot="{{ key }}" hidden></label>
+        <button type="button" class="btn sm" data-cam="{{ key }}">ถ่ายด้วยกล้อง</button>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <div id="cam-box" hidden style="margin-top:14px">
+    <div class="row" style="margin-bottom:8px"><select id="cam-select" style="width:auto"></select>
+      <button type="button" class="btn primary" id="cam-snap">ถ่าย <span id="cam-target"></span></button>
+      <button type="button" class="btn" id="cam-close">ปิดกล้อง</button></div>
+    <video id="video" autoplay playsinline muted></video>
+  </div>
+</div>
+
+<div class="grid g-side" style="margin-top:16px">
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><h2>2. กำหนด ROI</h2>
+      <div class="row">
+        {% for ch, c in [('u','var(--sky)'),('o','var(--ink)'),('r','var(--unknown)')] %}
+        <label class="check" style="margin:0"><input type="radio" name="roi-ch" value="{{ ch }}" {{ 'checked' if ch == 'u' }}> <span class="roi-key" style="--c:{{ c }}">{{ ch|upper }}</span></label>
+        {% endfor %}
+        <button type="button" class="btn sm" id="roi-reset">ค่าเริ่มต้น</button>
+      </div></div>
+    <p class="hint">เลือกช่อง U/O/R แล้วลากบนภาพเพื่อวาดกรอบ เลือกพื้นที่กลางภาชนะที่ไม่มีเงาหรือแสงสะท้อน</p>
+    <div class="roi-stage"><canvas id="stage" width="900" height="500"></canvas></div>
+    <p class="empty" id="stage-empty">ภาพตัวอย่างจะแสดงที่นี่หลังใส่ภาพในขั้นที่ 1 แล้วลากกรอบช่อง U, O และ R ได้เลย<br><span class="small">ถ้าไม่ลาก ระบบใช้กรอบกลางของภาพแต่ละส่วนสามส่วน</span></p>
+  </div>
+  <div class="card">
+    <h2>3. วิเคราะห์</h2>
+    <div class="field"><label>ช่องสีที่ใช้อ่าน</label><select id="color">
+      <option value="R" selected>R (แดง) — แนะนำสำหรับสารสีน้ำเงิน</option><option value="G">G (เขียว)</option><option value="B">B (น้ำเงิน)</option><option value="gray">Gray (ขาวดำ)</option></select></div>
+    <button type="button" class="btn primary" id="analyze" disabled>วิเคราะห์ภาพ</button>
+    <div id="result" style="margin-top:14px"></div>
+  </div>
+</div>
+
+<form method="post" action="/measure/image" class="card" id="save-form" hidden style="margin-top:16px">
+  <h2>4. บันทึกผล</h2>
+  <input type="hidden" name="token"><input type="hidden" name="color_channel">
+  {% for ch in ['u','o','r'] %}{% for k in ['p_dark','p_blank','p_sample'] %}<input type="hidden" name="{{ k }}_{{ ch }}">{% endfor %}<input type="hidden" name="a_{{ ch }}">{% endfor %}
+  <div class="grid g4">
+    <div class="field"><label>ตัวอย่างน้ำ *</label><select name="sample_id" id="sample-select"><option value="">— สร้างรหัสใหม่ —</option>
+      {% for s in samples %}<option value="{{ s.id }}" {{ 'selected' if sample_id == s.id|string }}>{{ s.code }}</option>{% endfor %}</select>
+      <div class="hint">ยังไม่มีในรายการ? เลือก "สร้างรหัสใหม่" แล้วกรอกด้านล่าง ภาพที่วิเคราะห์ไว้จะไม่หาย</div></div>
+    <div class="field new-sample"><label>รหัสตัวอย่างใหม่</label><input type="text" name="new_code" value="{{ next_code }}"></div>
+    <div class="field new-sample"><label>แหล่งน้ำของตัวอย่างใหม่</label><select name="new_site_id"><option value="">— ไม่ระบุ —</option>{% for st in sites %}<option value="{{ st.id }}">{{ st.name }}</option>{% endfor %}</select></div>
+    <div class="field"><label>วันเวลาวัด</label><input type="datetime-local" name="measured_at" value="{{ now|dtinput }}"></div>
+    <div class="field"><label>อุณหภูมิ (°C)</label><input type="number" step="0.1" name="temperature_c"></div>
+    <div class="field"><label>เวลาเกิดปฏิกิริยา (นาที)</label><input type="number" step="0.1" name="reaction_min"></div>
+  </div>
+  <div class="grid g2">
+    <div class="field"><label>สถานะ QC จาก GoGo Board *</label>
+      <div class="row">{% for s in ['VALID','RETRY','INVALID'] %}<label class="check" style="margin:0 12px 0 0"><input type="radio" name="qc_status" value="{{ s }}"> <span class="qc qc-{{ s }}">{{ s }}</span></label>{% endfor %}</div>
+      <div class="hint" id="qc-hint"></div></div>
+    <div class="field"><label>เหตุผล / หมายเหตุ QC</label><input type="text" name="qc_reason"></div>
+  </div>
+  <div class="field"><label>หมายเหตุ</label><input type="text" name="note"></div>
+  <button class="btn primary">บันทึกผลการวัด</button>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const files = {};            // dark / blank / sample → File
+const imgs = {};             // ภาพสำหรับวาดบน canvas
+const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const COLORS = { u: cssVar("--sky"), o: cssVar("--ink"), r: cssVar("--unknown") };
+// สร้างรหัสใหม่: แสดงช่องกรอกเฉพาะเมื่อไม่ได้เลือกตัวอย่างเดิม
+const sampleSel = document.getElementById("sample-select");
+const syncNew = () => document.querySelectorAll(".new-sample").forEach((el) => el.hidden = !!sampleSel.value);
+sampleSel.addEventListener("change", syncNew); syncNew();
+let rois = null;             // พิกัดในหน่วยพิกเซลของภาพจริง
+const stage = document.getElementById("stage");
+const ctx = stage.getContext("2d");
+
+function setFile(key, file) {
+  files[key] = file;
+  const url = URL.createObjectURL(file);
+  document.getElementById("prev-" + key).src = url;
+  document.getElementById("prev-" + key).closest(".shot").classList.add("filled");
+  const im = new Image();
+  im.onload = () => { imgs[key] = im; if (key !== "dark") { if (!rois) resetRois(); draw(); } refresh(); };
+  im.src = url;
+}
+document.querySelectorAll("[data-shot]").forEach((inp) => inp.addEventListener("change", () => {
+  if (inp.files[0]) setFile(inp.dataset.shot, inp.files[0]);
+}));
+
+function base() { return imgs.sample || imgs.blank; }
+function resetRois() {
+  const im = base(); if (!im) return;
+  const W = im.naturalWidth, H = im.naturalHeight, third = W / 3, rw = third * 0.4, rh = H * 0.3;
+  rois = {};
+  ["u", "o", "r"].forEach((ch, i) => { rois[ch] = { x: third * i + third / 2 - rw / 2, y: H / 2 - rh / 2, w: rw, h: rh }; });
+}
+document.getElementById("roi-reset").onclick = () => { resetRois(); draw(); };
+
+function draw() {
+  const im = base();
+  document.getElementById("stage-empty").hidden = !!im;
+  stage.parentElement.hidden = !im;
+  if (!im) return;
+  stage.width = im.naturalWidth; stage.height = im.naturalHeight;
+  ctx.drawImage(im, 0, 0);
+  const lw = Math.max(2, im.naturalWidth / 300);
+  Object.entries(rois || {}).forEach(([ch, r]) => {
+    ctx.lineWidth = lw; ctx.strokeStyle = COLORS[ch]; ctx.strokeRect(r.x, r.y, r.w, r.h);
+    ctx.fillStyle = COLORS[ch]; ctx.font = `bold ${lw * 9}px sans-serif`; ctx.fillText(ch.toUpperCase(), r.x + lw * 2, r.y - lw * 2 > lw * 9 ? r.y - lw * 2 : r.y + lw * 10);
+  });
+}
+
+// ลากเพื่อวาดกรอบ ROI
+let dragStart = null;
+function toImg(e) {
+  const b = stage.getBoundingClientRect();
+  return { x: (e.clientX - b.left) * stage.width / b.width, y: (e.clientY - b.top) * stage.height / b.height };
+}
+stage.addEventListener("pointerdown", (e) => { if (!base()) return; dragStart = toImg(e); stage.setPointerCapture(e.pointerId); });
+stage.addEventListener("pointermove", (e) => {
+  if (!dragStart) return;
+  const p = toImg(e), ch = document.querySelector("[name=roi-ch]:checked").value;
+  rois[ch] = { x: Math.min(dragStart.x, p.x), y: Math.min(dragStart.y, p.y), w: Math.abs(p.x - dragStart.x), h: Math.abs(p.y - dragStart.y) };
+  draw();
+});
+stage.addEventListener("pointerup", () => {
+  if (!dragStart) return; dragStart = null;
+  const ch = document.querySelector("[name=roi-ch]:checked").value;
+  if (rois[ch].w < 4 || rois[ch].h < 4) { resetRois(); draw(); return; }
+  const order = ["u", "o", "r"], next = order[(order.indexOf(ch) + 1) % 3];
+  document.querySelector(`[name=roi-ch][value=${next}]`).checked = true;
+});
+
+function refresh() { document.getElementById("analyze").disabled = !(files.sample && files.blank); }
+
+// กล้อง (ใช้ได้บน localhost)
+let stream = null, camTarget = null;
+const video = document.getElementById("video");
+async function openCam(deviceId) {
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+  stream = await navigator.mediaDevices.getUserMedia({ video: deviceId ? { deviceId: { exact: deviceId } } : { width: { ideal: 1920 } } });
+  video.srcObject = stream;
+  const sel = document.getElementById("cam-select");
+  const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+  const cur = stream.getVideoTracks()[0].getSettings().deviceId;
+  sel.innerHTML = devs.map((d, i) => `<option value="${d.deviceId}" ${d.deviceId === cur ? "selected" : ""}>${d.label || "กล้อง " + (i + 1)}</option>`).join("");
+}
+document.querySelectorAll("[data-cam]").forEach((b) => b.addEventListener("click", async () => {
+  camTarget = b.dataset.cam;
+  document.getElementById("cam-target").textContent = { dark: "ภาพมืด", blank: "ภาพ Blank", sample: "ภาพตัวอย่าง" }[camTarget];
+  document.getElementById("cam-box").hidden = false;
+  try { if (!stream) await openCam(); } catch (err) { alert("เปิดกล้องไม่ได้: " + err.message); document.getElementById("cam-box").hidden = true; }
+}));
+document.getElementById("cam-select").onchange = (e) => openCam(e.target.value);
+document.getElementById("cam-close").onclick = () => { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; document.getElementById("cam-box").hidden = true; };
+document.getElementById("cam-snap").onclick = () => {
+  const c = document.createElement("canvas"); c.width = video.videoWidth; c.height = video.videoHeight;
+  c.getContext("2d").drawImage(video, 0, 0);
+  c.toBlob((blob) => setFile(camTarget, new File([blob], camTarget + ".png", { type: "image/png" })), "image/png");
+};
+
+// ส่งไปวิเคราะห์
+const fmt = (v, d = 4) => v == null ? "–" : Number(v).toFixed(d);
+document.getElementById("analyze").onclick = async () => {
+  const fd = new FormData();
+  ["sample", "blank", "dark"].forEach((k) => files[k] && fd.append(k, files[k]));
+  fd.append("rois", JSON.stringify(rois));
+  fd.append("color", document.getElementById("color").value);
+  const out = document.getElementById("result");
+  out.innerHTML = '<p class="muted">กำลังวิเคราะห์…</p>';
+  const btn = document.getElementById("analyze");
+  btn.disabled = true;
+  let res, data;
+  try {
+    res = await fetch("/api/analyze", { method: "POST", body: fd });
+    data = await res.json().catch(() => ({ detail: `เซิร์ฟเวอร์ตอบกลับไม่ถูกต้อง (HTTP ${res.status})` }));
+  } catch (err) {
+    out.innerHTML = '<div class="flash err">ติดต่อเซิร์ฟเวอร์ไม่ได้ ตรวจว่ายังเปิด ./run.sh อยู่ แล้วกดวิเคราะห์อีกครั้ง</div>';
+    btn.disabled = false; return;
+  }
+  btn.disabled = false;
+  if (!res.ok) { out.innerHTML = `<div class="flash err">${data.detail || "วิเคราะห์ไม่สำเร็จ"}</div>`; return; }
+  const rows = ["u", "o", "r"].map((ch) => { const c = data.channels[ch];
+    return `<tr><th style="color:${COLORS[ch]}">${ch.toUpperCase()}</th><td class="num">${fmt(c.p_dark, 1)}</td><td class="num">${fmt(c.p_blank, 1)}</td><td class="num">${fmt(c.p_sample, 1)}</td><td class="num"><b>${fmt(c.a_star)}</b></td></tr>`; }).join("");
+  out.innerHTML = `<div class="table-wrap"><table><thead><tr><th></th><th class="num">P<sub>dark</sub></th><th class="num">P<sub>blank</sub></th><th class="num">P<sub>sample</sub></th><th class="num">A*</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <dl class="kv" style="margin-top:10px"><dt>ΔA*<sub>รวม</sub></dt><dd><b>${fmt(data.d_total)}</b></dd><dt>ΔA*<sub>As(V)</sub></dt><dd>${fmt(data.d_as5)}</dd><dt>ΔA*<sub>As(III)</sub></dt><dd>${fmt(data.d_as3)}</dd></dl>
+    ${data.warnings.length ? `<div class="flash err small" style="margin-top:10px;display:block"><b>ภาพมีจุดที่ควรแก้</b><ul style="margin:4px 0 0;padding-left:18px">${data.warnings.map((w) => "<li>" + w + "</li>").join("")}</ul></div>` : '<p class="flash ok small" style="margin-top:10px">ภาพผ่านการตรวจเบื้องต้น</p>'}`;
+
+  const f = document.getElementById("save-form");
+  f.hidden = false;
+  f.token.value = data.token; f.color_channel.value = data.color;
+  ["u", "o", "r"].forEach((ch) => { const c = data.channels[ch];
+    f["p_dark_" + ch].value = c.p_dark; f["p_blank_" + ch].value = c.p_blank; f["p_sample_" + ch].value = c.p_sample; f["a_" + ch].value = c.a_star ?? ""; });
+  document.getElementById("qc-hint").textContent = `ระบบตรวจภาพแนะนำ: ${data.suggested_qc} — ให้เลือกตามที่ GoGo Board ตัดสิน`;
+  f.querySelector(`[name=qc_status][value=${data.suggested_qc}]`).checked = true;
+  applyBoard(true);
+  f.scrollIntoView({ behavior: "smooth", block: "nearest" });
+};
+draw();
+
+// ---------------------------------------------------------------- GoGo Board → ฟอร์มบันทึกผล
+const gp = (id) => document.getElementById(id);
+const boardSettings = GoGo.loadSettings();
+let liveTemp = null;
+function mark(el) { el.classList.add("autofilled"); setTimeout(() => el.classList.remove("autofilled"), 2500); }
+function applyBoard(force) {
+  const f = document.getElementById("save-form");
+  if (f.hidden) return;
+  const m = gogo.messages;
+  // อุณหภูมิ: ใช้ค่าที่บอร์ดตัดสิน (temp) ก่อน ถ้าไม่มีใช้ค่าสดจากพอร์ตเซนเซอร์
+  const t = m.temp ? parseFloat(m.temp.value) : liveTemp;
+  // เขียนทับได้เมื่อช่องว่าง หรือค่าเดิมเป็นค่าที่ระบบเติมเอง (ผู้ใช้ยังไม่ได้แก้)
+  const untouched = !f.temperature_c.value || f.temperature_c.value === f.temperature_c.dataset.auto;
+  if (t != null && !isNaN(t) && (force || untouched) && f.temperature_c.value !== t.toFixed(1)) {
+    f.temperature_c.value = t.toFixed(1); f.temperature_c.dataset.auto = f.temperature_c.value; mark(f.temperature_c);
+  }
+  if (m.qc) {
+    const qc = String(m.qc.value).toUpperCase();
+    const radio = f.querySelector(`[name=qc_status][value=${qc}]`);
+    if (radio) { radio.checked = true; gp("qc-hint").textContent = `GoGo Board ตัดสิน: ${qc}`; }
+  }
+  if (m.reason && (force || !f.qc_reason.value || f.qc_reason.value === f.qc_reason.dataset.auto) && f.qc_reason.value !== m.reason.value) {
+    f.qc_reason.value = m.reason.value; f.qc_reason.dataset.auto = m.reason.value; mark(f.qc_reason);
+  }
+  if (m.sample) {
+    const opt = Array.from(f.sample_id.options).find((o) => o.textContent.trim() === String(m.sample.value).trim());
+    if (opt) { f.sample_id.value = opt.value; f.sample_id.dispatchEvent(new Event("change")); mark(f.sample_id); }
+    else { f.sample_id.value = ""; f.sample_id.dispatchEvent(new Event("change")); f.new_code.value = m.sample.value; mark(f.new_code); }
+  }
+}
+function paintBoard() {
+  const panel = gp("gogo-panel");
+  panel.classList.toggle("on", gogo.connected && !gogo.simulating);
+  panel.classList.toggle("sim", gogo.simulating);
+  gp("gp-status").textContent = gogo.connected ? (gogo.simulating ? "GoGo Board จำลอง" : "GoGo Board เชื่อมต่อแล้ว") : "GoGo Board ยังไม่เชื่อมต่อ";
+  gp("gp-link").hidden = gogo.connected && !gogo.simulating;
+  const m = gogo.messages;
+  gp("gp-state").textContent = m.state ? m.state.value : "–";
+  gp("gp-qc").innerHTML = m.qc ? `<span class="qc qc-${String(m.qc.value).toUpperCase()}">${String(m.qc.value).toUpperCase()}</span>` : "–";
+}
+let lastBoardPaint = 0;
+gogo.on("report", (r) => {
+  const v = GoGo.readings(r, boardSettings);
+  liveTemp = v.temperature;
+  const now = performance.now(); if (now - lastBoardPaint < 250) return; lastBoardPaint = now;
+  gp("gp-temp").textContent = v.temperature ?? "–";
+  gp("gp-ir").textContent = v.cuvettePresent == null ? "–" : (v.cuvettePresent ? "อยู่ในตำแหน่ง" : "ไม่พบแท่น");
+  gp("gp-ir").style.color = v.cuvettePresent ? "var(--green)" : "var(--red)";
+});
+gogo.on("message", (msg) => {
+  paintBoard();
+  applyBoard(false);
+  // บอร์ดสั่งถ่ายภาพ: ถ้าเปิดกล้องอยู่และติ๊กไว้ ให้ถ่ายภาพตัวอย่างทันที
+  if (msg.key === "state" && String(msg.value).toUpperCase() === "CAPTURE" && gp("gp-autosnap").checked && stream) {
+    camTarget = "sample"; document.getElementById("cam-snap").click();
+  }
+});
+gogo.on("connect", paintBoard).on("disconnect", paintBoard);
+paintBoard();
+</script>
+{% endblock %}

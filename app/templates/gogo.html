@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}GoGo Board{% endblock %}
+{% block head %}<style>
+  .gg-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 28px 44px; align-items: start; }
+  .gg-grid > * { min-width: 0; }
+  .gg-status { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; }
+  .gg-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--unknown); flex: none; }
+  .gg-dot.on { background: var(--green); box-shadow: 0 0 0 4px color-mix(in srgb, var(--green) 22%, transparent); }
+  .gg-dot.sim { background: var(--yellow); }
+  .readouts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 14px; }
+  .readout .label { font-size: .9rem; color: var(--ink-2); }
+  .readout .value { font-family: var(--num); font-size: 2.2rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .readout .value small { font-family: var(--ui); font-size: 1rem; font-weight: 500; color: var(--ink-2); margin-left: 3px; }
+  .readout .sub { font-size: .85rem; color: var(--ink-3); }
+  .steps { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 12px; }
+  .steps span { font-family: var(--num); font-weight: 600; font-size: .85rem; padding: 4px 9px; border-radius: var(--r); background: var(--plate-2); color: var(--ink-3); }
+  .steps span.on { background: var(--sky); color: var(--sky-ink); }
+  .steps span.retry { background: var(--yellow); color: var(--yellow-ink); }
+  .log { font-family: var(--mono); font-size: .82rem; max-height: 280px; overflow: auto; }
+  .log td { padding: 6px 8px; vertical-align: top; }
+  pre.logo { font-size: .9rem; line-height: 1.5; }
+  .notice { padding: 12px 16px; border-radius: var(--r); background: var(--yellow-tint); border: 1px solid var(--yellow); margin-bottom: 18px; }
+  @media (max-width: 1100px) { .gg-grid { grid-template-columns: 1fr; } .readouts { grid-template-columns: 1fr 1fr; } }
+</style>{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>GoGo Board</h1>
+    <p>เชื่อมบอร์ดผ่านสาย USB ด้วย WebHID เพื่อรับค่าเซนเซอร์และสถานะจากบอร์ดเข้าเว็บโดยตรง ไม่ต้องลงโปรแกรมเสริม</p>
+  </div>
+  <div class="row">
+    <span class="gg-status"><span class="gg-dot" id="dot"></span><span id="status">ยังไม่ได้เชื่อมต่อ</span></span>
+    <button class="btn primary" id="btn-connect" type="button">{{ icon('usb') }}เชื่อมต่อบอร์ด</button>
+    <button class="btn" id="btn-disconnect" type="button" hidden>ตัดการเชื่อมต่อ</button>
+    <button class="btn" id="btn-sim" type="button">โหมดจำลอง</button>
+  </div>
+</header>
+
+<div class="notice" id="unsupported" hidden><b>เบราว์เซอร์นี้ใช้ WebHID ไม่ได้</b> ให้เปิดหน้านี้ใน Google Chrome หรือ Microsoft Edge (Safari และ Firefox ไม่รองรับ)</div>
+<div class="flash err" id="error" hidden></div>
+
+<div class="gg-grid">
+  <section>
+    <div class="section-head"><h2>ค่าสดจากบอร์ด</h2><span class="small muted" id="board-info">–</span></div>
+    <div class="readouts">
+      <div class="readout"><div class="label">อุณหภูมิน้ำ (พอร์ต <span class="p-temp">1</span>)</div><div class="value" id="r-temp">–<small>°C</small></div><div class="sub" id="r-temp-raw">ค่าดิบ –</div></div>
+      <div class="readout"><div class="label">แท่น Cuvette (IR พอร์ต <span class="p-ir">2</span>)</div><div class="value" id="r-ir" style="font-size:1.5rem">–</div><div class="sub" id="r-ir-raw">ค่าดิบ –</div></div>
+      <div class="readout"><div class="label">อุณหภูมิในตัวบอร์ด</div><div class="value" id="r-board">–<small>°C</small></div><div class="sub">อากาศรอบบอร์ด ไม่ใช่น้ำ</div></div>
+    </div>
+    <div class="table-wrap" style="margin-top:18px"><table>
+      <thead><tr><th>พอร์ตเซนเซอร์</th><th class="num">1</th><th class="num">2</th><th class="num">3</th><th class="num">4</th></tr></thead>
+      <tbody><tr><th>ค่าดิบ</th><td class="num" id="s1">–</td><td class="num" id="s2">–</td><td class="num" id="s3">–</td><td class="num" id="s4">–</td></tr></tbody>
+    </table></div>
+
+    <div class="section-head section"><h2>สถานะจากโปรแกรมบนบอร์ด</h2><span class="small muted">ข้อความ <code>sendgmessage</code></span></div>
+    <div class="steps" id="steps">
+      {% for s in ['WAIT','PRECHECK','REACTION','BASELINE','CAPTURE','CALCULATE','REPORT','RETRY'] %}<span data-step="{{ s }}">{{ s }}</span>{% endfor %}
+    </div>
+    <div class="table-wrap" style="margin-top:12px"><table>
+      <thead><tr><th>key</th><th>ค่าล่าสุด</th><th>เวลา</th></tr></thead>
+      <tbody id="msgs"><tr><td colspan="3" class="muted">ยังไม่มีข้อความจากบอร์ด</td></tr></tbody>
+    </table></div>
+  </section>
+
+  <aside>
+    <div class="section-head"><h2>ส่งคำสั่งไปที่บอร์ด</h2></div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn" type="button" id="cmd-beep">Beep</button>
+      <button class="btn" type="button" id="cmd-clock">ตั้งนาฬิกาบอร์ดตามคอมพิวเตอร์</button>
+    </div>
+    <div class="row-end" style="margin-top:12px">
+      <div class="field" style="flex:1"><label for="cmd-text">แสดงข้อความบนจอบอร์ด (ภาษาอังกฤษ ไม่เกิน 60 ตัว)</label><input type="text" id="cmd-text" maxlength="60" value="ArsenEye READY"></div>
+      <button class="btn" type="button" id="cmd-show">แสดง</button>
+    </div>
+
+    <form class="section" id="settings">
+      <div class="section-head"><h2>ตั้งค่าพอร์ตเซนเซอร์</h2></div>
+      <p class="hint" style="margin-top:10px">บันทึกไว้ในเบราว์เซอร์เครื่องนี้ ค่าอุณหภูมิ = ค่าดิบ × ตัวคูณ + ค่าชดเชย ให้สอบเทียบกับเทอร์โมมิเตอร์ก่อนใช้จริง</p>
+      <div class="grid g3" style="gap:12px 16px">
+        <div class="field"><label>พอร์ตอุณหภูมิ</label><select name="tempPort">{% for p in [1,2,3,4] %}<option>{{ p }}</option>{% endfor %}</select></div>
+        <div class="field"><label>ตัวคูณ</label><input type="number" step="any" name="tempScale"></div>
+        <div class="field"><label>ค่าชดเชย</label><input type="number" step="any" name="tempOffset"></div>
+        <div class="field"><label>พอร์ต IR</label><select name="irPort">{% for p in [1,2,3,4] %}<option>{{ p }}</option>{% endfor %}</select></div>
+        <div class="field"><label>เกณฑ์ IR</label><input type="number" step="1" name="irThreshold"></div>
+        <div class="field"><label>มีแท่นเมื่อค่า</label><select name="irPresentWhenHigh"><option value="1">สูงกว่าเกณฑ์</option><option value="0">ต่ำกว่าเกณฑ์</option></select></div>
+      </div>
+      <button class="btn" type="submit">บันทึกการตั้งค่า</button> <span class="small muted" id="saved"></span>
+    </form>
+  </aside>
+</div>
+
+<section class="section">
+  <div class="section-head"><h2>ใส่ในโปรแกรม Logo บนบอร์ด</h2><span class="small muted">ส่งสถานะเข้าเว็บด้วย sendgmessage</span></div>
+  <p style="margin-top:12px">ในโปรแกรม state machine บน GoGo Board ให้ส่งข้อความตามนี้ เว็บจะรับไปเติมในหน้า <a href="/measure/image">วิเคราะห์ภาพ U/O/R</a> ให้อัตโนมัติ</p>
+<pre class="logo mono">sendgmessage "state" "CAPTURE"
+sendgmessage "temp" watertemp
+sendgmessage "qc" "VALID"
+sendgmessage "reason" "TEMP_OUT"</pre>
+  <dl class="kv small" style="margin-top:10px">
+    <dt><code>state</code></dt><dd>ส่งทุกครั้งที่เปลี่ยนขั้น: WAIT, PRECHECK, REACTION, BASELINE, CAPTURE, CALCULATE, REPORT, RETRY</dd>
+    <dt><code>temp</code></dt><dd>อุณหภูมิน้ำ (°C) ที่บอร์ดใช้ตัดสิน (<code>watertemp</code> คือตัวแปรในโปรแกรมของทีม)</dd>
+    <dt><code>qc</code></dt><dd>ผลตัดสินของบอร์ด: VALID, RETRY หรือ INVALID</dd>
+    <dt><code>reason</code></dt><dd>เหตุผลเมื่อ RETRY/INVALID (ไม่บังคับ)</dd>
+    <dt><code>sample</code></dt><dd>รหัสตัวอย่าง (ไม่บังคับ) ถ้ามีในระบบ เว็บจะเลือกให้</dd>
+  </dl>
+</section>
+
+<section class="section">
+  <div class="section-head"><h2>แพ็กเก็ตที่ไม่ใช่ค่าเซนเซอร์</h2><span class="small muted">ใช้ตรวจรูปแบบข้อความจากบอร์ด</span></div>
+  <p class="small muted" style="margin-top:10px">รูปแบบแพ็กเก็ตของ <code>sendgmessage</code> ทาง USB ยังไม่มีในเอกสารของผู้พัฒนา เว็บจึงเดารูปแบบไว้ ถ้าส่งข้อความจากบอร์ดแล้วตาราง "สถานะ" ด้านบนไม่ขึ้น ให้ดูไบต์ที่นี่แล้วส่งให้ทีมพัฒนาเว็บปรับตัวแปลง</p>
+  <div class="table-wrap log"><table>
+    <thead><tr><th>เวลา</th><th>ชนิด</th><th>อ่านได้</th><th>ไบต์ (40 ตัวแรก, hex)</th></tr></thead>
+    <tbody id="packets"><tr><td colspan="4" class="muted">ยังไม่มี</td></tr></tbody>
+  </table></div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const link = window.gogo;
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const time = (t) => new Date(t).toLocaleTimeString("th-TH");
+  let settings = GoGo.loadSettings();
+
+  if (!GoGo.GoGoLink.supported()) { $("unsupported").hidden = false; $("btn-connect").disabled = true; }
+  const showError = (e) => { $("error").hidden = false; $("error").textContent = e.message || String(e); };
+
+  function setStatus() {
+    const on = link.connected;
+    $("dot").className = "gg-dot" + (on ? (link.simulating ? " sim" : " on") : "");
+    $("status").textContent = on ? (link.simulating ? "โหมดจำลอง (ข้อมูลสมมติ)" : "เชื่อมต่อแล้ว") : "ยังไม่ได้เชื่อมต่อ";
+    $("btn-connect").hidden = on; $("btn-disconnect").hidden = !on; $("btn-sim").hidden = on;
+    if (!on) { ["s1","s2","s3","s4"].forEach((k) => $(k).textContent = "–"); $("board-info").textContent = "–"; }
+  }
+  $("btn-connect").onclick = async () => {
+    $("error").hidden = true;
+    try { const d = await link.connect(true); if (!d) showError("ไม่ได้เลือกบอร์ด หรือไม่พบ GoGo Board ที่เสียบอยู่"); }
+    catch (e) { if (e.name !== "NotFoundError") showError(e); }
+  };
+  $("btn-disconnect").onclick = () => link.disconnect();
+  $("btn-sim").onclick = () => link.simulate();
+  link.on("connect", setStatus).on("disconnect", setStatus).on("error", showError);
+
+  function fillSettings() {
+    const f = $("settings");
+    for (const k of ["tempPort", "tempScale", "tempOffset", "irPort", "irThreshold"]) f[k].value = settings[k];
+    f.irPresentWhenHigh.value = settings.irPresentWhenHigh ? "1" : "0";
+    document.querySelectorAll(".p-temp").forEach((el) => el.textContent = settings.tempPort);
+    document.querySelectorAll(".p-ir").forEach((el) => el.textContent = settings.irPort);
+  }
+  $("settings").onsubmit = (e) => {
+    e.preventDefault();
+    const f = e.target;
+    settings = { tempPort: +f.tempPort.value, tempScale: +f.tempScale.value, tempOffset: +f.tempOffset.value,
+      irPort: +f.irPort.value, irThreshold: +f.irThreshold.value, irPresentWhenHigh: f.irPresentWhenHigh.value === "1" };
+    GoGo.saveSettings(settings); fillSettings(); $("saved").textContent = "บันทึกแล้ว";
+  };
+  fillSettings();
+
+  let lastPaint = 0;
+  link.on("report", (r) => {
+    const now = performance.now(); if (now - lastPaint < 150) return; lastPaint = now;
+    r.sensors.forEach((v, i) => $("s" + (i + 1)).textContent = v);
+    $("board-info").textContent = `${r.board.name} · เฟิร์มแวร์ ${r.board.firmware}`;
+    const v = GoGo.readings(r, settings);
+    $("r-temp").innerHTML = `${v.temperature ?? "–"}<small>°C</small>`;
+    $("r-temp-raw").textContent = `ค่าดิบ ${v.tempRaw ?? "–"}`;
+    $("r-ir").textContent = v.cuvettePresent == null ? "–" : (v.cuvettePresent ? "อยู่ในตำแหน่ง" : "ไม่พบแท่น");
+    $("r-ir").style.color = v.cuvettePresent ? "var(--green)" : "var(--red)";
+    $("r-ir-raw").textContent = `ค่าดิบ ${v.irRaw ?? "–"}`;
+    $("r-board").innerHTML = `${r.boardTemperature ?? "–"}<small>°C</small>`;
+    setStatus();
+  });
+
+  function paintMessages() {
+    const keys = Object.keys(link.messages);
+    $("msgs").innerHTML = keys.length ? keys.map((k) => { const m = link.messages[k];
+      return `<tr><td><code>${esc(k)}</code></td><td><b>${esc(m.value)}</b>${m.method === "scanned" ? ' <span class="tag">เดารูปแบบ</span>' : ""}</td><td class="small nowrap">${time(m.at)}</td></tr>`; }).join("")
+      : '<tr><td colspan="3" class="muted">ยังไม่มีข้อความจากบอร์ด</td></tr>';
+    const st = (link.messages.state || {}).value;
+    document.querySelectorAll("#steps span").forEach((s) => {
+      s.className = s.dataset.step === st ? (st === "RETRY" ? "retry" : "on") : "";
+    });
+  }
+  link.on("message", paintMessages);
+  link.on("packet", () => {
+    $("packets").innerHTML = link.packetLog.slice(0, 30).map((p) =>
+      `<tr><td class="nowrap">${time(p.at)}</td><td>${p.type}</td><td>${p.message ? esc(p.message.key + " = " + p.message.value) : "–"}</td><td>${p.hex}</td></tr>`).join("");
+  });
+
+  const send = (frame, msg) => link.send(frame).then(() => msg && ($("error").hidden = true)).catch(showError);
+  $("cmd-beep").onclick = () => send(GoGo.commands.beep());
+  $("cmd-clock").onclick = () => send(GoGo.commands.syncClock(new Date()));
+  $("cmd-show").onclick = () => send(GoGo.commands.showText($("cmd-text").value));
+
+  setStatus(); paintMessages();
+})();
+</script>
+{% endblock %}

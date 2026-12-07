@@ -1,0 +1,8 @@
+.DS_Store
+.venv/
+.venv.nosync/
+__pycache__/
+.pytest_cache/
+
+data/arseneye.db
+data/uploads/

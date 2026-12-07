@@ -1,0 +1,73 @@
+{% from "_macros.html" import icon %}<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}ArsenEye{% endblock %} · ArsenEye</title>
+<script>try { const t = localStorage.getItem("ae-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%230a68ab'/><path d='M9 5v22M9 7h8M9 11h5M9 15h8M9 19h5M9 23h8' stroke='white' stroke-width='2.4'/><path d='M9 15h14' stroke='%23d0302a' stroke-width='2.4'/></svg>">
+<link rel="stylesheet" href="/static/css/app.css">
+{% block head %}{% endblock %}
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="rail">
+    <a class="brand" href="/">
+      <svg class="brand-mark" viewBox="0 0 30 36" aria-hidden="true"><path d="M8 2v32" stroke="currentColor" stroke-width="3"/><path d="M8 5h12M8 11h7M8 17h12M8 23h7M8 29h12" stroke="currentColor" stroke-width="3"/><path d="M8 17h20" stroke="var(--red)" stroke-width="3"/></svg>
+      <span><b>ArsenEye</b><span>คัดกรองสารหนูในแหล่งน้ำ</span></span>
+    </a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="rail"
+            onclick="const r=document.getElementById('rail');r.classList.toggle('open');this.setAttribute('aria-expanded',r.classList.contains('open'))">เมนู</button>
+    <nav class="nav" aria-label="เมนูหลัก">
+      {% for href, label, ic in nav %}
+      <a href="{{ href }}" class="{{ 'active' if href == active_nav }}" {% if href == active_nav %}aria-current="page"{% endif %}>{{ icon(ic) }}{{ label }}</a>
+      {% endfor %}
+    </nav>
+    <a class="gogo-chip" id="gogo-chip" href="/gogo" title="สถานะการเชื่อมต่อ GoGo Board"><span class="gg-dot"></span><span id="gogo-chip-text">GoGo Board: ยังไม่เชื่อมต่อ</span></a>
+    <div class="rail-foot">
+      <b>ผลคัดกรองเบื้องต้น</b> ไม่ใช่การรับรองความปลอดภัยของน้ำ ต้องยืนยันด้วย ICP-MS หรือ AAS ก่อนตัดสินใจ
+      <br><button type="button" class="theme-btn" id="theme-btn">{{ icon('theme') }}<span id="theme-label">โหมดสว่าง/มืด</span></button>
+    </div>
+  </aside>
+  <main class="main">
+    {% if msg %}<div class="flash ok" role="status">{{ icon('check') }}<span>{{ msg }}</span></div>{% endif %}
+    {% if err %}<div class="flash err" role="alert">{{ icon('alert') }}<span>{{ err }}</span></div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+<script>
+const themeLabel = () => {
+  const r = document.documentElement;
+  const dark = r.dataset.theme ? r.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  document.getElementById("theme-label").textContent = dark ? "ตอนนี้: โหมดมืด · กดเพื่อสว่าง" : "ตอนนี้: โหมดสว่าง · กดเพื่อมืด";
+};
+themeLabel();
+document.getElementById("theme-btn").addEventListener("click", () => {
+  const root = document.documentElement;
+  const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  root.dataset.theme = dark ? "light" : "dark";
+  try { localStorage.setItem("ae-theme", root.dataset.theme); } catch (e) {}
+  themeLabel();
+  window.dispatchEvent(new Event("ae-theme"));
+});
+</script>
+<script src="/static/js/gogo.js"></script>
+<script>
+(function () {
+  // ทุกหน้า: เชื่อมบอร์ดที่เคยอนุญาตแล้วอัตโนมัติ (ไม่ขึ้นหน้าต่างเลือก) และแสดงสถานะในรางเมนู
+  const chip = document.getElementById("gogo-chip"), text = document.getElementById("gogo-chip-text");
+  if (!window.gogo) return;
+  const paint = () => {
+    const on = gogo.connected;
+    chip.classList.toggle("on", on && !gogo.simulating);
+    chip.classList.toggle("sim", gogo.simulating);
+    text.textContent = on ? (gogo.simulating ? "GoGo Board: จำลอง" : "GoGo Board: เชื่อมต่อแล้ว") : "GoGo Board: ยังไม่เชื่อมต่อ";
+  };
+  gogo.on("connect", paint).on("disconnect", paint);
+  if (GoGo.GoGoLink.supported()) gogo.connect(false).catch(() => {});
+  paint();
+})();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

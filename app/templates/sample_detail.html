@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_macros.html" import level_badge, qc_badge, conc, anomaly_mark, icon %}
+{% block title %}{{ sample.code }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><nav class="crumbs" aria-label="ตำแหน่ง"><a href="/samples">ตัวอย่างน้ำ</a></nav><h1>{{ sample.code }}{% if sample.is_demo %} <span class="tag">สาธิต</span>{% endif %}</h1>
+    <p class="muted">{% if site %}<a href="/sites/{{ site.id }}">{{ site.name }}</a> · {% endif %}เก็บเมื่อ {{ sample.collected_at|thdate }}</p></div>
+  <div class="row">
+    <a class="btn" href="/samples/{{ sample.id }}/report" target="_blank">รายงาน / PDF</a>
+    <a class="btn" href="/samples/{{ sample.id }}/edit">แก้ไข</a>
+    <a class="btn" href="/runs/new?sample_id={{ sample.id }}">{{ icon('plus') }}กรอกผลเอง</a>
+    <a class="btn primary" href="/measure/image?sample_id={{ sample.id }}">{{ icon('camera') }}วิเคราะห์ภาพ U/O/R</a>
+  </div>
+</div>
+<div class="grid g-side">
+  <div class="card">
+    <h2>รอบการวัด ({{ runs|length }})</h2>
+    {% if runs %}
+    <div class="table-wrap"><table>
+      <thead><tr><th>#</th><th>วัดเมื่อ</th><th class="num">°C</th><th class="num">A*<sub>U</sub></th><th class="num">A*<sub>O</sub></th><th class="num">A*<sub>R</sub></th><th class="num">ΔA*<sub>รวม</sub></th><th>QC</th><th>ผล</th></tr></thead>
+      <tbody>
+      {% for r in runs %}
+        <tr><td><a href="/runs/{{ r.id }}">{{ r.id }}</a> {{ anomaly_mark(r) }}</td><td class="small nowrap">{{ r.measured_at|thdate }}</td>
+        <td class="num">{{ r.temperature_c|num(1) }}</td><td class="num">{{ r.a_u|num }}</td><td class="num">{{ r.a_o|num }}</td><td class="num">{{ r.a_r|num }}</td>
+        <td class="num"><b>{{ r.d_total|num(4) }}</b></td><td>{{ qc_badge(r.qc_status) }}{% if r.qc_reason %}<div class="small muted">{{ r.qc_reason }}</div>{% endif %}</td>
+        <td>{{ level_badge(r) }}<div class="small">{{ conc(r) }}</div></td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<p class="muted">ยังไม่มีผลการวัด</p>{% endif %}
+  </div>
+  <div class="card">
+    <h2>ข้อมูลตัวอย่าง</h2>
+    <dl class="kv">
+      <dt>ผู้เก็บ</dt><dd>{{ sample.collector or '–' }}</dd>
+      <dt>สีของน้ำ</dt><dd>{{ sample.color or '–' }}</dd>
+      <dt>ความขุ่น</dt><dd>{{ sample.turbidity or '–' }}</dd>
+      <dt>หมายเหตุ</dt><dd>{{ sample.note or '–' }}</dd>
+      <dt>สร้างเมื่อ</dt><dd>{{ sample.created_at|thdate }}</dd>
+    </dl>
+    <form method="post" action="/samples/{{ sample.id }}/delete" style="margin-top:16px" onsubmit="return confirm('ลบตัวอย่างนี้และผลการวัดทั้งหมด? กู้คืนไม่ได้')">
+      <button class="btn sm danger">ลบตัวอย่างนี้</button></form>
+  </div>
+</div>
+{% endblock %}

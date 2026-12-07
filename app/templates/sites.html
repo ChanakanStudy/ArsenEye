@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "_macros.html" import level_badge %}
+{% block title %}แหล่งน้ำ{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>แหล่งน้ำ</h1><p class="muted">จุดเก็บตัวอย่างและระดับความเสี่ยงจากผลล่าสุดที่ผ่าน QC</p></div></div>
+<div class="grid g-side">
+  <div class="card">
+    <div id="map" class="map tall"></div>
+  </div>
+  <div class="card">
+    <h2>เพิ่มแหล่งน้ำ</h2>
+    <form method="post" action="/sites">
+      {% set site = none %}
+      <div class="field"><label>ชื่อแหล่งน้ำ / จุดเก็บ *</label><input type="text" name="name" required placeholder="เช่น แม่น้ำสาย บ้านหัวฝาย"></div>
+      <div class="field"><label>ลุ่มน้ำ</label><input type="text" name="basin" list="basins" placeholder="เช่น แม่น้ำกก">
+        <datalist id="basins"><option>แม่น้ำกก</option><option>แม่น้ำสาย</option><option>แม่น้ำรวก</option><option>แม่น้ำโขง</option><option>น้ำใต้ดิน</option></datalist></div>
+      <div class="field"><label>อำเภอ / จังหวัด</label><input type="text" name="district"></div>
+      <div class="grid g2" style="gap:10px">
+        <div class="field"><label>ละติจูด</label><input type="number" step="any" name="lat" placeholder="20.4285"></div>
+        <div class="field"><label>ลองจิจูด</label><input type="number" step="any" name="lng" placeholder="99.8826"></div>
+      </div>
+      <p class="hint">คลิกบนแผนที่เพื่อเติมพิกัดอัตโนมัติ</p>
+      <button class="btn primary">บันทึก</button>
+    </form>
+  </div>
+</div>
+<div class="card" style="margin-top:16px">
+  {% if sites %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>แหล่งน้ำ</th><th>ลุ่มน้ำ</th><th>พื้นที่</th><th class="num">ตัวอย่าง</th><th>ผลล่าสุด</th></tr></thead>
+    <tbody>
+    {% for s in sites %}
+      <tr><td><a href="/sites/{{ s.id }}">{{ s.name }}</a>{% if s.is_demo %} <span class="tag">สาธิต</span>{% endif %}</td><td>{{ s.basin or '–' }}</td><td class="small">{{ s.district or '–' }}</td>
+      <td class="num">{{ counts.get(s.id, 0) }}</td><td>{{ level_badge(latest.get(s.id)) }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="empty">ยังไม่มีแหล่งน้ำ</p>{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="/static/vendor/leaflet/leaflet.js"></script>
+<script src="/static/js/app.js"></script>
+<script>
+const map = AE.map(document.getElementById("map"), [
+  {% for s in sites %}{% set r = latest.get(s.id) %}{ name: {{ s.name|tojson }}, lat: {{ s.lat|tojson }}, lng: {{ s.lng|tojson }},
+    level: {{ (r.level if r else 'unknown')|tojson }}, label: {{ (r.level_label if r else 'ยังไม่มีผล')|tojson }}, url: "/sites/{{ s.id }}" },
+  {% endfor %}
+]);
+map.on("click", (e) => {
+  document.querySelector("[name=lat]").value = e.latlng.lat.toFixed(5);
+  document.querySelector("[name=lng]").value = e.latlng.lng.toFixed(5);
+});
+</script>
+{% endblock %}

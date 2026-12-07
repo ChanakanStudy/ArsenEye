@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "_macros.html" import level_badge, qc_badge %}
+{% block title %}ข้อมูลผิดปกติ{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>ข้อมูลที่ควรตรวจสอบ</h1>
+  <p class="muted">ระบบช่วยชี้รอบการวัดที่แตกต่างจากรอบอื่น เป็น<b>ข้อสังเกตเท่านั้น</b> ไม่เปลี่ยนสถานะ QC ที่ GoGo Board ตัดสิน และไม่ได้แทนการสอบเทียบ</p></div>
+  <form method="post" action="/anomalies/detect"><button class="btn primary">ตรวจหาใหม่</button></form></div>
+<div class="grid g-side">
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">{{ runs|length }} รอบ</h2>
+      <div class="row"><a class="btn sm {{ 'primary' if show != 'all' }}" href="/anomalies">ยังไม่ได้ตรวจ</a><a class="btn sm {{ 'primary' if show == 'all' }}" href="/anomalies?show=all">ทั้งหมด</a></div></div>
+    {% if runs %}
+    <div class="table-wrap"><table>
+      <thead><tr><th>#</th><th>ตัวอย่าง</th><th>วัดเมื่อ</th><th>QC</th><th>เหตุผล</th><th></th></tr></thead>
+      <tbody>
+      {% for r in runs %}{% set s = samples.get(r.sample_id) %}
+        <tr style="{{ 'opacity:.55' if r.anomaly_dismissed }}">
+          <td><a href="/runs/{{ r.id }}">{{ r.id }}</a></td>
+          <td><a href="/samples/{{ r.sample_id }}">{{ s.code if s else '?' }}</a><div class="small muted">{{ sites[s.site_id].name if s and s.site_id and sites.get(s.site_id) else '' }}</div></td>
+          <td class="small">{{ r.measured_at|thdate }}</td><td>{{ qc_badge(r.qc_status) }}</td>
+          <td class="small"><ul style="margin:0;padding-left:16px">{% for reason in r.anomaly_reason.split('; ') %}<li>{{ reason }}</li>{% endfor %}</ul></td>
+          <td><form method="post" action="/anomalies/{{ r.id }}/dismiss"><button class="btn sm">{{ 'คืนสถานะ' if r.anomaly_dismissed else 'ตรวจแล้ว ไม่ผิดปกติ' }}</button></form></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<p class="empty">ไม่มีรายการ{% if total == 0 %} (ยังไม่มีผลการวัด){% endif %}</p>{% endif %}
+  </div>
+  <div class="card">
+    <h2>วิธีตรวจ</h2>
+    <ol class="small" style="padding-left:18px">
+      <li><b>กฎทางเคมี</b> — ΔA* ทั้งสามค่าไม่ควรติดลบเกิน 0.02 (เช่น A*<sub>O</sub> ควรไม่น้อยกว่า A*<sub>R</sub>) และอุณหภูมิควรอยู่ระหว่าง 15–40 °C</li>
+      <li><b>Robust z-score</b> — เทียบ A*<sub>U</sub>, A*<sub>O</sub>, A*<sub>R</sub> และอุณหภูมิกับรอบอื่นของ<b>แหล่งน้ำเดียวกัน</b> ชี้เมื่อห่างจากค่ามัธยฐานมาก (|z| &gt; 3.5, ใช้เมื่อแหล่งนั้นมีผล VALID ≥ 5 รอบ)</li>
+      <li><b>Isolation Forest</b> (AI, scikit-learn) — หารูปแบบ U/O/R/อุณหภูมิที่ต่างจากรอบอื่นของแหล่งเดียวกัน (ใช้เมื่อแหล่งนั้นมีผล VALID ≥ {{ min_forest }} รอบ)</li>
+    </ol>
+    <p class="small muted">ระบบตรวจให้อัตโนมัติหลังนำเข้า CSV และเมื่อใส่ข้อมูลสาธิต สำหรับข้อมูลที่บันทึกทีละรอบ ให้กด "ตรวจหาใหม่"</p>
+  </div>
+</div>
+{% endblock %}

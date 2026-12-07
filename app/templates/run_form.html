@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}กรอกผลการวัด{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>กรอกผลการวัดเอง</h1><p class="muted">ใช้เมื่อได้ค่าจากโปรแกรมวิเคราะห์ภาพหรือหน้าจอ GoGo Board แล้ว · มีภาพถ่าย? ใช้ <a href="/measure/image">วิเคราะห์ภาพ</a> แทน</p></div></div>
+<form method="post" action="/runs/new" class="grid g-side">
+  <div class="card">
+    <div class="grid g2">
+      <div class="field"><label>ตัวอย่างน้ำ *</label><select name="sample_id" required><option value="">— เลือก —</option>
+        {% for s in samples %}<option value="{{ s.id }}" {{ 'selected' if sample_id == s.id|string }}>{{ s.code }}</option>{% endfor %}</select>
+        <div class="hint"><a href="/samples/new">+ เพิ่มตัวอย่างใหม่</a></div></div>
+      <div class="field"><label>วันเวลาวัด</label><input type="datetime-local" name="measured_at" value="{{ now|dtinput }}"></div>
+    </div>
+    <div class="tabs" role="tablist">
+      <button type="button" class="on" data-tab="astar">กรอกค่า A*</button>
+      <button type="button" data-tab="pixels">กรอกค่าพิกเซล</button>
+    </div>
+    <input type="hidden" name="mode" value="astar">
+    <div data-pane="astar">
+      <div class="grid g3">
+        <div class="field"><label>A*<sub>U</sub> (Untreated)</label><input type="number" step="any" name="a_u"></div>
+        <div class="field"><label>A*<sub>O</sub> (Oxidized)</label><input type="number" step="any" name="a_o"></div>
+        <div class="field"><label>A*<sub>R</sub> (Reduced)</label><input type="number" step="any" name="a_r"></div>
+      </div>
+    </div>
+    <div data-pane="pixels" hidden>
+      <p class="hint">ค่าเฉลี่ยพิกเซลใน ROI ของแต่ละช่อง ระบบจะคำนวณ A* = log₁₀[(P<sub>blank</sub> − P<sub>dark</sub>)/(P<sub>sample</sub> − P<sub>dark</sub>)] ให้ (ถ้าไม่มีภาพมืด ให้เว้น P<sub>dark</sub> ไว้)</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th></th><th>P<sub>dark</sub></th><th>P<sub>blank</sub></th><th>P<sub>sample</sub></th></tr></thead>
+        <tbody>{% for ch, name in [('u','U'),('o','O'),('r','R')] %}<tr><th>{{ name }}</th>
+          <td><input type="number" step="any" name="p_dark_{{ ch }}"></td><td><input type="number" step="any" name="p_blank_{{ ch }}"></td><td><input type="number" step="any" name="p_sample_{{ ch }}"></td></tr>{% endfor %}</tbody>
+      </table></div>
+      <div class="field" style="max-width:200px;margin-top:10px"><label>ช่องสีที่อ่าน</label><select name="color_channel"><option>R</option><option>G</option><option>B</option><option value="gray">gray</option></select></div>
+    </div>
+    <div class="grid g2" style="margin-top:6px">
+      <div class="field"><label>อุณหภูมิอ่างควบคุม (°C)</label><input type="number" step="0.1" name="temperature_c"></div>
+      <div class="field"><label>เวลาเกิดปฏิกิริยา (นาที)</label><input type="number" step="0.1" name="reaction_min"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>สถานะจาก GoGo Board</h2>
+    <div class="field">
+      {% for s, d in [('VALID','ผ่านเกณฑ์ บอร์ดอนุมัติผล'),('RETRY','บอร์ดสั่งวัดซ้ำ'),('INVALID','ข้อมูลใช้ไม่ได้')] %}
+      <label class="check"><input type="radio" name="qc_status" value="{{ s }}" {{ 'checked' if s == 'VALID' }}> <span class="qc qc-{{ s }}">{{ s }}</span> <span class="small muted">{{ d }}</span></label>
+      {% endfor %}
+    </div>
+    <div class="field"><label>เหตุผล (ถ้า RETRY/INVALID)</label><input type="text" name="qc_reason" list="reasons">
+      <datalist id="reasons"><option>แท่น Cuvette ไม่อยู่ในตำแหน่ง (IR Proximity)</option><option>อุณหภูมิอ่างควบคุมไม่อยู่ในช่วงทดลอง</option><option>ภาพอ้างอิงสว่างหรือมืดเกินเกณฑ์</option><option>ค่าดัชนีอยู่นอกช่วงสอบเทียบ</option><option>ข้อมูลส่งกลับไม่ครบ</option></datalist></div>
+    <div class="field"><label>หมายเหตุ</label><input type="text" name="note"></div>
+    <p class="small muted">กราฟสอบเทียบที่จะใช้: {% if cal %}<a href="/calibrations">{{ cal.name }}</a>{% else %}ยังไม่มี (จะแสดงเฉพาะค่า ΔA*){% endif %}</p>
+    <button class="btn primary">บันทึกผล</button>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("[data-tab]").forEach((x) => x.classList.toggle("on", x === b));
+  document.querySelectorAll("[data-pane]").forEach((p) => p.hidden = p.dataset.pane !== b.dataset.tab);
+  document.querySelector("[name=mode]").value = b.dataset.tab;
+}));
+</script>
+{% endblock %}

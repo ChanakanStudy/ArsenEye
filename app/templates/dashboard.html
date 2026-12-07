@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% from "_macros.html" import level_badge, qc_badge, conc, anomaly_mark, gauge, screening_note, icon %}
+{% block title %}สถานีเฝ้าระวัง{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
+<style>
+  .board-wrap { display: grid; gap: 30px; }
+  .side { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 36px; align-items: start; }
+  .board { table-layout: fixed; }
+  .board col.c-site { width: 300px; }
+  .board col.c-when { width: 190px; }
+  .board td { padding: 12px 16px 10px; vertical-align: middle; }
+  .board td.gauge-cell { padding-right: 36px; }
+  .board td.site a { font-weight: 600; font-size: 1.08rem; }
+  .board tr.lv-high { background: color-mix(in srgb, var(--red) 6%, transparent); }
+  .board tr.lv-high:hover { background: color-mix(in srgb, var(--red) 10%, transparent); }
+  .board td.site .meta { font-size: .9rem; color: var(--ink-2); margin: 1px 0 6px; }
+  .board td.when { color: var(--ink-2); font-size: .92rem; line-height: 1.45; }
+  .side .map { height: 400px; margin-top: 12px; }
+  .side ul { list-style: none; padding: 0; margin: 0; }
+  .side li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--rule); }
+  .side li .small { display: block; }
+  @media (max-width: 1100px) { .side { grid-template-columns: 1fr; } .board col.c-site { width: 240px; } .board col.c-when { width: 150px; } }
+  @media (max-width: 720px) {
+    .board, .board tbody, .board tr, .board td { display: block; width: 100% !important; }
+    .board thead, .board colgroup { display: none; }
+    .board tr { border-bottom: 1px solid var(--rule); padding: 8px 0; }
+    .board td { border: 0; padding: 6px 0; }
+  }
+</style>{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>สถานีเฝ้าระวัง</h1>
+    {% if sites %}
+    <div class="summary-line">
+      <span><b>{{ sites|length }}</b>แหล่งน้ำ</span>
+      <span><b>{{ n_samples }}</b>ตัวอย่าง</span>
+      <span><b>{{ n_runs }}</b>รอบวัด (ผ่าน QC {{ n_valid }})</span>
+      {% if retry %}<span class="warn"><b>{{ retry|length }}</b>รอวัดซ้ำ</span>{% endif %}
+      {% if n_anom %}<span><a href="/anomalies"><b>{{ n_anom }}</b>ควรตรวจสอบ</a></span>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+  <div class="row">
+    <a class="btn" href="/samples/new">{{ icon('plus') }}ตัวอย่างน้ำ</a>
+    <a class="btn primary" href="/measure/image">{{ icon('camera') }}วิเคราะห์ภาพ U/O/R</a>
+  </div>
+</header>
+
+{% if not sites %}
+<div class="empty">
+  <h2>ยังไม่มีสถานี</h2>
+  <p>เพิ่ม <a href="/sites">แหล่งน้ำ</a> แล้วบันทึก <a href="/samples/new">ตัวอย่างน้ำ</a> ผลล่าสุดของแต่ละแหล่งจะขึ้นเป็นไม้วัดที่หน้านี้<br>หรือลองใช้ข้อมูลสาธิตเพื่อดูการทำงาน</p>
+  <form method="post" action="/demo/seed"><button class="btn primary">ใส่ข้อมูลสาธิต (ข้อมูลสมมติ)</button></form>
+</div>
+{% else %}
+
+<div class="board-wrap">
+  <section>
+    <div class="section-head"><h2>ค่าล่าสุดที่ผ่าน QC ของแต่ละแหล่ง</h2><span class="small muted">สารหนูอนินทรีย์รวม µg/L · เกณฑ์ WHO {{ LIMIT|int }}</span></div>
+    <div class="table-wrap"><table class="board">
+      <colgroup><col class="c-site"><col><col class="c-when"></colgroup>
+      <thead><tr><th>แหล่งน้ำ</th><th>ไม้วัด</th><th>วัดเมื่อ</th></tr></thead>
+      <tbody>
+      {% for row in site_rows %}
+        <tr class="lv-{{ row.run.level if row.run else 'unknown' }}">
+          <td class="site"><a href="/sites/{{ row.site.id }}">{{ row.site.name }}</a>
+            <div class="meta">{{ row.site.basin }}{% if row.site.district %} · {{ row.site.district }}{% endif %}</div>
+            {{ level_badge(row.run, full=true) }}</td>
+          <td class="gauge-cell">{{ gauge(row.run) }}</td>
+          <td class="when">{% if row.run %}<a href="/runs/{{ row.run.id }}">{{ row.run.measured_at|thdate }}</a><div>{{ row.sample.code if row.sample }}</div>{% else %}ยังไม่มีผล{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {{ screening_note() }}
+    <p class="small muted legend-line">เข็มพร้อมตัวเลข = ค่าที่ยืนยันได้ · กรอบเส้นประ = ทราบแค่ช่วงระดับ (ตัวเลขถูกซ่อนตามกติกา)</p>
+  </section>
+
+  <aside class="side">
+    <div>
+    <div class="section-head"><h2>แผนที่สถานี</h2></div>
+    <div id="map" class="map"></div>
+    <div class="legend-keys">
+      <span><i style="--c:var(--green)"></i>ต่ำ</span><span><i style="--c:var(--yellow)"></i>ใกล้เกณฑ์</span><span><i style="--c:var(--red)"></i>เกินเกณฑ์</span><span><i style="--c:var(--plate)"></i>สรุปไม่ได้</span>
+    </div>
+    </div>
+    <div>
+
+    <div class="section-head"><h2>ผลการวัดล่าสุด</h2><a class="small" href="/runs">ทั้งหมด</a></div>
+    <ul>
+    {% for r in recent[:6] %}
+      <li><span><a href="/runs/{{ r.id }}">{{ samples[r.sample_id].code }}</a> {{ anomaly_mark(r) }}<br><span class="small muted">{{ r.measured_at|thdate }}</span></span>
+          <span style="text-align:right">{{ qc_badge(r.qc_status) }}</span></li>
+    {% endfor %}
+    </ul>
+
+    {% if retry %}
+    <div class="section-head section"><h2>รอวัดซ้ำ</h2></div>
+    <ul>{% for s in retry %}<li><a href="/samples/{{ s.id }}">{{ s.code }}</a><a class="btn sm" href="/measure/image?sample_id={{ s.id }}">วัดซ้ำ</a></li>{% endfor %}</ul>
+    {% endif %}
+
+    <div class="section-head section"><h2>กราฟสอบเทียบที่ใช้</h2></div>
+    {% if cal %}
+      <p style="margin-top:8px"><a href="/calibrations">{{ cal.name }}</a><br>
+      <span class="small muted num">ΔA* = {{ cal.m|num(5) }}·C + {{ cal.b|num(4) }} · R² {{ cal.r2|num(4) }} · {{ cal.range_min|num(0) }}–{{ cal.range_max|num(0) }} µg/L</span><br>
+      {% if cal.verified %}<span class="qc qc-VALID">ยืนยันแล้ว</span>{% else %}<span class="qc qc-RETRY">ยังไม่ยืนยัน</span>{% endif %}</p>
+    {% else %}<p class="muted" style="margin-top:8px">ยังไม่มี ระบบจะแสดงเฉพาะค่า ΔA* · <a href="/calibrations">เพิ่มกราฟสอบเทียบ</a></p>{% endif %}
+
+    {% if has_demo %}
+    <form method="post" action="/demo/clear" onsubmit="return confirm('ลบข้อมูลสาธิตทั้งหมด? ข้อมูลที่บันทึกเองจะไม่ถูกลบ')" class="section">
+      <p class="small muted">ตอนนี้มีข้อมูลสาธิต (สมมติ) อยู่ในระบบ</p><button class="btn sm danger">ลบข้อมูลสาธิต</button>
+    </form>
+    {% endif %}
+    </div>
+  </aside>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if sites %}
+<script src="/static/vendor/leaflet/leaflet.js"></script>
+<script src="/static/js/app.js"></script>
+<script>
+AE.map(document.getElementById("map"), [
+  {% for row in site_rows %}{ name: {{ row.site.name|tojson }}, lat: {{ row.site.lat|tojson }}, lng: {{ row.site.lng|tojson }},
+    level: {{ (row.run.level if row.run else 'unknown')|tojson }}, label: {{ (row.run.level_label if row.run else 'ยังไม่มีผล')|tojson }},
+    when: {{ (row.run.measured_at|thdate if row.run else '')|tojson }}, url: "/sites/{{ row.site.id }}" },
+  {% endfor %}
+]);
+</script>
+{% endif %}
+{% endblock %}

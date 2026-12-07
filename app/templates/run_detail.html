@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% from "_macros.html" import level_badge, qc_badge, gauge, mechanism, screening_note, icon %}
+{% block title %}รอบการวัด #{{ run.id }}{% endblock %}
+{% block head %}<style>
+  .result-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 44px; align-items: start; }
+  .result-grid > *, .details > * { min-width: 0; }
+  .result-main .big-result { margin: 14px 0 0; }
+  .result-main .gauge { margin-top: 22px; }
+  .mech-panel .section-head { margin-bottom: 0; }
+  .mech-panel .mech { padding: 18px 0 2px; }
+  .mech-panel .delta-row { margin-top: 6px; }
+  .mech-note { margin-top: 12px; }
+  .details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 44px; }
+  details.more { margin-top: 28px; border-top: 1px solid var(--rule-2); }
+  details.more > summary { cursor: pointer; padding: 12px 0; font-weight: 600; list-style: none; display: flex; align-items: center; gap: 10px; }
+  details.more > summary::-webkit-details-marker { display: none; }
+  details.more > summary::before { content: ""; width: 7px; height: 7px; border-right: 2px solid var(--ink-2); border-bottom: 2px solid var(--ink-2); transform: rotate(-45deg); transition: transform .15s; }
+  details.more[open] > summary::before { transform: rotate(45deg); }
+  .page-foot { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--rule); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  @media (max-width: 1100px) { .result-grid, .details { grid-template-columns: 1fr; } }
+</style>{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <nav class="crumbs" aria-label="ตำแหน่ง"><a href="/samples">ตัวอย่างน้ำ</a><span aria-hidden="true">/</span><a href="/samples/{{ sample.id }}">{{ sample.code }}</a></nav>
+    <h1>รอบการวัด #{{ run.id }}</h1>
+    <p>{{ run.measured_at|thdate }}{% if site %} · <a href="/sites/{{ site.id }}">{{ site.name }}</a>{% endif %} · {{ {'manual':'กรอกเอง','csv':'นำเข้า CSV','image':'วิเคราะห์ภาพ','api':'GoGo Board / API'}.get(run.source, run.source) }}</p>
+  </div>
+  <div class="row">
+    <a class="btn" href="/samples/{{ sample.id }}/report" target="_blank">รายงาน / PDF</a>
+  </div>
+</header>
+
+{% if run.anomaly_flag and not run.anomaly_dismissed %}
+<div class="flash err">{{ icon('alert') }}<span><b>ข้อมูลที่ควรตรวจสอบ:</b> {{ run.anomaly_reason }} · <a href="/anomalies">จัดการ</a></span></div>
+{% endif %}
+
+<div class="result-grid">
+  <section class="result-main">
+    <div class="row verdict" style="gap:14px">{{ level_badge(run, full=true) }} {{ qc_badge(run.qc_status) }}</div>
+    {% if run.conc_shown %}
+      <p class="big-result lv-{{ run.level }}">{{ run.conc_estimate|num(1) }}<small>µg/L สารหนูอนินทรีย์รวม · เกณฑ์ WHO {{ LIMIT|int }}</small></p>
+      {{ gauge(run) }}
+    {% else %}
+      {{ gauge(run, reason=true) }}
+    {% endif %}
+    {% for kind, it in species.items() %}
+      <p class="small" style="margin-top:10px">{{ 'As(V)' if kind == 'as5' else 'As(III)' }}: <b>{{ it.label }}</b>{% if it.show_number %} · <span class="num">{{ it.estimate|num(1) }}</span> µg/L{% endif %}</p>
+    {% endfor %}
+    {{ screening_note() }}
+  </section>
+
+  <section class="mech-panel">
+    <div class="section-head"><h2>กลไกสามช่อง U · O · R</h2><span class="small muted">ระยะห่างระหว่างหมุดคือ ΔA*</span></div>
+    {{ mechanism(run) }}
+    <div class="delta-row">
+      <div class="lead"><div class="label">ΔA*<sub>รวม</sub> = O − R · สารหนูรวม</div><div class="value">{{ run.d_total|num(4) }}</div></div>
+      <div><div class="label">ΔA*<sub>As(V)</sub> = U − R</div><div class="value">{{ run.d_as5|num(4) }}</div></div>
+      <div><div class="label">ΔA*<sub>As(III)</sub> = O − U</div><div class="value">{{ run.d_as3|num(4) }}</div></div>
+    </div>
+    <p class="small muted mech-note">R (Reduced) คือสัญญาณพื้นหลังและฟอสเฟต · O (Oxidized) ตอบสนองต่อสารหนูทั้งสองรูปแบบ · U (Untreated) ตอบสนองเฉพาะ As(V)</p>
+  </section>
+</div>
+
+<section class="section">
+  <div class="details">
+    <div>
+      <div class="section-head"><h2>สถานะจาก GoGo Board</h2></div>
+      <dl class="kv" style="margin-top:12px">
+        <dt>QC</dt><dd>{{ qc_badge(run.qc_status) }}{% if run.qc_reason %} {{ run.qc_reason }}{% endif %}</dd>
+        <dt>อุณหภูมิ</dt><dd class="num">{{ run.temperature_c|num(1) }} °C</dd>
+        <dt>เวลาปฏิกิริยา</dt><dd class="num">{{ run.reaction_min|num(1) }} นาที</dd>
+        <dt>ช่องสี</dt><dd>{{ run.color_channel or '–' }}</dd>
+        {% if run.note %}<dt>หมายเหตุ</dt><dd>{{ run.note }}</dd>{% endif %}
+      </dl>
+    </div>
+    <div>
+      <div class="section-head"><h2>กราฟสอบเทียบ</h2></div>
+      {% if cal %}
+        <dl class="kv" style="margin-top:12px">
+          <dt>ชื่อ</dt><dd><a href="/calibrations">{{ cal.name }}</a></dd>
+          <dt>สมการ</dt><dd class="num">ΔA* = {{ cal.m|num(5) }}·C + {{ cal.b|num(4) }}</dd>
+          <dt>R² · ช่วง</dt><dd class="num">{{ cal.r2|num(4) }} · {{ cal.range_min|num(1) }}–{{ cal.range_max|num(1) }} µg/L</dd>
+          <dt>สถานะ</dt><dd>{% if cal.verified %}<span class="qc qc-VALID">ยืนยันแล้ว</span>{% else %}<span class="qc qc-RETRY">ยังไม่ยืนยัน</span>{% endif %}</dd>
+        </dl>
+      {% else %}<p class="muted" style="margin-top:12px">ไม่ได้ใช้กราฟสอบเทียบ</p>{% endif %}
+    </div>
+  </div>
+
+  <details class="more">
+    <summary>ค่าพิกเซลใน ROI และวิธีคำนวณ</summary>
+    <p class="small muted">A* = log₁₀[(P<sub>blank</sub> − P<sub>dark</sub>)/(P<sub>sample</sub> − P<sub>dark</sub>)]{% if cal and run.conc_estimate is not none and run.d_total is not none %} · C = ({{ run.d_total|num(4) }} − {{ cal.b|num(4) }}) / {{ cal.m|num(5) }}{% endif %}</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>ช่อง</th><th class="num">P<sub>dark</sub></th><th class="num">P<sub>blank</sub></th><th class="num">P<sub>sample</sub></th><th class="num">A*</th></tr></thead>
+      <tbody>
+      {% for ch, name in [('u','Untreated (U)'),('o','Oxidized (O)'),('r','Reduced (R)')] %}
+        <tr><th>{{ name }}</th><td class="num">{{ run['p_dark_' ~ ch]|num(1) }}</td><td class="num">{{ run['p_blank_' ~ ch]|num(1) }}</td>
+        <td class="num">{{ run['p_sample_' ~ ch]|num(1) }}</td><td class="num">{{ run['a_' ~ ch]|num(4) }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </details>
+</section>
+
+{% if run.img_sample or run.img_blank or run.img_dark %}
+<section class="section">
+  <div class="section-head"><h2>ภาพที่ใช้วิเคราะห์</h2></div>
+  <div class="shots" style="margin-top:12px">
+    {% for key, label in [('img_dark','ภาพมืด (Dark)'),('img_blank','ภาพ Blank'),('img_sample','ภาพตัวอย่าง U/O/R')] %}{% if run[key] %}
+    <div class="shot filled"><a href="/uploads/{{ run[key] }}" target="_blank"><img src="/uploads/{{ run[key] }}" alt="{{ label }}" style="height:160px"></a>{{ label }}</div>
+    {% endif %}{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<div class="page-foot">
+  <a href="/samples/{{ sample.id }}">ดูรอบการวัดทั้งหมดของ {{ sample.code }}</a>
+  <form class="inline" method="post" action="/runs/{{ run.id }}/delete" onsubmit="return confirm('ลบรอบการวัดนี้? กู้คืนไม่ได้')"><button class="btn sm danger">ลบรอบการวัดนี้</button></form>
+</div>
+{% endblock %}
