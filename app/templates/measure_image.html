@@ -7,10 +7,11 @@
 
 <div class="gogo-panel" id="gogo-panel">
   <span class="row" style="gap:8px"><span class="gg-dot"></span><b id="gp-status">GoGo Board ยังไม่เชื่อมต่อ</b></span>
-  <span>อุณหภูมิน้ำ <b class="num" id="gp-temp">–</b> °C</span>
+  <span>อุณหภูมิน้ำ <b class="num" id="gp-temp">–</b> °C <a class="small" id="gp-temp-cal" href="/gogo#calibrate" hidden>ยังไม่สอบเทียบ</a></span>
   <span>แท่น <b id="gp-ir">–</b></span>
   <span>ขั้น <b class="num" id="gp-state">–</b></span>
   <span>QC จากบอร์ด <b id="gp-qc">–</b></span>
+  <button class="btn sm" type="button" id="gp-light" disabled>{{ icon('bulb') }}<span id="gp-light-t">ไฟ: –</span></button>
   <label class="check" style="margin:0"><input type="checkbox" id="gp-autosnap"> ถ่ายภาพตัวอย่างอัตโนมัติเมื่อบอร์ดส่ง CAPTURE</label>
   <a class="btn sm" href="/gogo" id="gp-link">เชื่อมต่อ / ตั้งค่า</a>
 </div>
@@ -269,6 +270,7 @@ gogo.on("report", (r) => {
   liveTemp = v.temperature;
   const now = performance.now(); if (now - lastBoardPaint < 250) return; lastBoardPaint = now;
   gp("gp-temp").textContent = v.temperature ?? "–";
+  gp("gp-temp-cal").hidden = !!v.tempCalibrated;
   gp("gp-ir").textContent = v.cuvettePresent == null ? "–" : (v.cuvettePresent ? "อยู่ในตำแหน่ง" : "ไม่พบแท่น");
   gp("gp-ir").style.color = v.cuvettePresent ? "var(--green)" : "var(--red)";
 });
@@ -280,6 +282,17 @@ gogo.on("message", (msg) => {
     camTarget = "sample"; document.getElementById("cam-snap").click();
   }
 });
+// ปุ่มเปิด/ปิดไฟ LED ในกล่อง (สลับตามสถานะที่บอร์ดรายงาน)
+let lightOn = false;
+gogo.on("report", (r) => {
+  const l = GoGo.lightState(r, boardSettings);
+  lightOn = !!(l && l.on);
+  gp("gp-light-t").textContent = l ? (l.on ? `ไฟ: เปิด${l.ports.length > 1 ? " " + l.ports.length + " ช่อง" : ""} ${l.pct}% · กดเพื่อปิด` : (l.partial ? "ไฟ: เปิดไม่ครบทุกช่อง · กดเพื่อเปิดทั้งหมด" : "ไฟ: ปิด · กดเพื่อเปิด")) : "ไฟ: –";
+  gp("gp-light").classList.toggle("primary", lightOn);
+  gp("gp-light").disabled = false;
+});
+gp("gp-light").onclick = () => gogo.setLight(!lightOn, boardSettings).catch((e) => alert(e.message));
+gogo.on("disconnect", () => { gp("gp-light").disabled = true; gp("gp-light-t").textContent = "ไฟ: –"; gp("gp-light").classList.remove("primary"); });
 gogo.on("connect", paintBoard).on("disconnect", paintBoard);
 paintBoard();
 </script>

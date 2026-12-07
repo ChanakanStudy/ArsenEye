@@ -62,9 +62,20 @@ def dtinput(dt: Optional[datetime]) -> str:
     return dt.strftime("%Y-%m-%dT%H:%M") if dt else ""
 
 
+def asset(path: str) -> str:
+    """URL ของไฟล์ใน static พร้อมเลขเวอร์ชันตามเวลาแก้ไขไฟล์
+    เบราว์เซอร์จะโหลดไฟล์ใหม่ทุกครั้งที่ไฟล์เปลี่ยน แทนที่จะใช้ไฟล์เก่าในแคช"""
+    f = APP_DIR / "static" / path
+    try:
+        v = int(f.stat().st_mtime)
+    except OSError:
+        v = 0
+    return f"/static/{path}?v={v}"
+
+
 templates.env.filters.update(thdate=thdate, num=num, dtinput=dtinput)
 templates.env.globals.update(LIMIT=chem.ARSENIC_LIMIT_UG_L, NEAR=chem.NEAR_LIMIT_UG_L, LEVEL_LABELS=chem.LEVEL_LABELS,
-                             gauge_data=viz.gauge, mech_data=viz.mechanism)
+                             gauge_data=viz.gauge, mech_data=viz.mechanism, asset=asset)
 
 NAV = [
     ("/", "สถานีเฝ้าระวัง", "home"),
@@ -73,6 +84,7 @@ NAV = [
     ("/runs", "ผลการวัด", "list"),
     ("/measure/image", "วิเคราะห์ภาพ", "camera"),
     ("/gogo", "GoGo Board", "usb"),
+    ("/linearity", "ทดสอบเซนเซอร์แสง", "linear"),
     ("/trends", "กราฟแนวโน้ม", "chart"),
     ("/calibrations", "สอบเทียบ", "ruler"),
     ("/anomalies", "ข้อมูลผิดปกติ", "alert"),
@@ -636,6 +648,12 @@ def data_export(start: str = "", end: str = "", site_id: str = "", session: Sess
 @app.get("/gogo", response_class=HTMLResponse)
 def gogo_page(request: Request):
     return render(request, "gogo.html")
+
+
+@app.get("/linearity", response_class=HTMLResponse)
+def linearity_page(request: Request):
+    """ทดสอบว่าเซนเซอร์แสงให้ดัชนีการดูดกลืนเป็นเส้นตรงกับความเข้มข้นหรือไม่ (ก่อนวัดตัวอย่างจริง)"""
+    return render(request, "linearity.html")
 
 
 # ---------------------------------------------------------------- อื่น ๆ

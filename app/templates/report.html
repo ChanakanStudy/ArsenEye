@@ -1,7 +1,7 @@
 {% from "_macros.html" import level_badge, qc_badge, gauge %}<!doctype html>
 <html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>รายงาน {{ sample.code }} · ArsenEye</title>
-<link rel="stylesheet" href="/static/css/app.css">
+<link rel="stylesheet" href="{{ asset('css/app.css') }}">
 <style>
   body { background: var(--bg); }
   .page { max-width: 820px; margin: 24px auto; background: var(--plate); border: 1px solid var(--rule-2); border-radius: var(--r); padding: 36px 40px; }

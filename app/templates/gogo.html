@@ -10,7 +10,7 @@
   .gg-dot.sim { background: var(--yellow); }
   .readouts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 14px; }
   .readout .label { font-size: .9rem; color: var(--ink-2); }
-  .readout .value { font-family: var(--num); font-size: 2.2rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .readout .value { font-family: var(--num); font-size: 2.2rem; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
   .readout .value small { font-family: var(--ui); font-size: 1rem; font-weight: 500; color: var(--ink-2); margin-left: 3px; }
   .readout .sub { font-size: .85rem; color: var(--ink-3); }
   .steps { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 12px; }
@@ -20,8 +20,37 @@
   .log { font-family: var(--mono); font-size: .82rem; max-height: 280px; overflow: auto; }
   .log td { padding: 6px 8px; vertical-align: top; }
   pre.logo { font-size: .9rem; line-height: 1.5; }
+  .light-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 12px; }
+  .light-btn { min-width: 120px; padding: 12px 18px; font-size: 1.05rem; }
+  .light-state { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); }
+  .diag { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; font-size: .9rem; color: var(--ink-2); padding: 10px 14px; border: 1px dashed var(--rule-2); border-radius: var(--r); margin-bottom: 20px; }
+  .diag b { color: var(--ink); }
   .notice { padding: 12px 16px; border-radius: var(--r); background: var(--yellow-tint); border: 1px solid var(--yellow); margin-bottom: 18px; }
-  @media (max-width: 1100px) { .gg-grid { grid-template-columns: 1fr; } .readouts { grid-template-columns: 1fr 1fr; } }
+  .cal-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 28px 44px; align-items: start; margin-top: 16px; }
+  .cal-grid > * { min-width: 0; }
+  .cal-state { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; font-size: .95rem; color: var(--ink-2); margin: 8px 0 12px; }
+  .cal-state b { color: var(--ink); font-weight: 500; }
+  .cal-live { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding: 12px 16px; border: 1px solid var(--rule-2); border-radius: var(--r); background: var(--plate); margin-bottom: 12px; }
+  .cal-live .value { font-family: var(--num); font-size: 1.9rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .cal-live .steady { font-size: .9rem; }
+  .cal-live .steady.ok { color: var(--green); }
+  .cal-live .steady.wait { color: var(--ink-2); }
+  .cal-steps { margin: 0 0 12px; padding-left: 20px; color: var(--ink-2); }
+  .cal-steps li { margin-bottom: 4px; }
+  .cal-fit { margin-top: 12px; padding: 12px 16px; border-radius: var(--r); background: var(--plate-2); }
+  .cal-fit .eq { font-family: var(--num); font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+  .cal-warn { color: var(--ink); background: var(--yellow-tint); border: 1px solid var(--yellow); border-radius: var(--r); padding: 8px 12px; margin-top: 8px; font-size: .92rem; }
+  .cal-ok { color: var(--green); font-size: .92rem; margin-top: 8px; }
+  .ir-step { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+  .ir-step .got { font-size: .9rem; color: var(--ink-2); grid-column: 1 / -1; }
+  .lt-live { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; padding: 16px; border: 1px solid var(--rule-2); border-radius: var(--r); background: var(--plate); margin: 12px 0; }
+  .lt-live .label { font-size: .9rem; color: var(--ink-2); }
+  .lt-live .value { font-family: var(--num); font-size: 1.9rem; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .lt-live .value.start { color: var(--sky); }
+  .lt-live .sub { font-size: .85rem; color: var(--ink-3); }
+  .lt-summary td { font-weight: 500; background: var(--plate-2); }
+  @media (max-width: 1100px) { .lt-live { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 1100px) { .gg-grid, .cal-grid { grid-template-columns: 1fr; } .readouts { grid-template-columns: 1fr 1fr; } }
 </style>{% endblock %}
 {% block content %}
 <header class="page-head">
@@ -39,12 +68,18 @@
 
 <div class="notice" id="unsupported" hidden><b>เบราว์เซอร์นี้ใช้ WebHID ไม่ได้</b> ให้เปิดหน้านี้ใน Google Chrome หรือ Microsoft Edge (Safari และ Firefox ไม่รองรับ)</div>
 <div class="flash err" id="error" hidden></div>
+<div class="diag" id="diag" hidden>
+  <span>รับจากบอร์ด <b class="num" id="d-total">0</b> แพ็กเก็ต (อ่านค่าได้ <b class="num" id="d-ok">0</b>, อ่านไม่ได้ <b class="num" id="d-bad">0</b>)</span>
+  <span>ล่าสุดยาว <b class="num" id="d-len">–</b> ไบต์ · ไบต์แรก <code id="d-head">–</code></span>
+  <span>ส่งคำสั่งแล้ว <b class="num" id="d-sent">0</b> ครั้ง</span>
+  <button class="btn sm" type="button" id="d-copy">คัดลอกข้อมูลวินิจฉัย</button>
+</div>
 
 <div class="gg-grid">
   <section>
     <div class="section-head"><h2>ค่าสดจากบอร์ด</h2><span class="small muted" id="board-info">–</span></div>
     <div class="readouts">
-      <div class="readout"><div class="label">อุณหภูมิน้ำ (พอร์ต <span class="p-temp">1</span>)</div><div class="value" id="r-temp">–<small>°C</small></div><div class="sub" id="r-temp-raw">ค่าดิบ –</div></div>
+      <div class="readout"><div class="label">อุณหภูมิน้ำ (พอร์ต <span class="p-temp">1</span>)</div><div class="value" id="r-temp">–<small>°C</small></div><div class="sub" id="r-temp-raw">ค่าดิบ –</div><div class="sub" id="r-temp-cal"></div></div>
       <div class="readout"><div class="label">แท่น Cuvette (IR พอร์ต <span class="p-ir">2</span>)</div><div class="value" id="r-ir" style="font-size:1.5rem">–</div><div class="sub" id="r-ir-raw">ค่าดิบ –</div></div>
       <div class="readout"><div class="label">อุณหภูมิในตัวบอร์ด</div><div class="value" id="r-board">–<small>°C</small></div><div class="sub">อากาศรอบบอร์ด ไม่ใช่น้ำ</div></div>
     </div>
@@ -64,7 +99,17 @@
   </section>
 
   <aside>
-    <div class="section-head"><h2>ส่งคำสั่งไปที่บอร์ด</h2></div>
+    <div class="section-head"><h2>ไฟ LED ในกล่องควบคุมแสง</h2><span class="small muted" id="light-where">–</span></div>
+    <div class="light-ctl">
+      <button class="btn light-btn" type="button" id="light-on">{{ icon('bulb') }}เปิดไฟ</button>
+      <button class="btn light-btn" type="button" id="light-off">ปิดไฟ</button>
+      <div class="light-state"><span class="gg-dot" id="light-dot"></span><span id="light-state">บอร์ดยังไม่รายงาน</span></div>
+    </div>
+    <div class="field" style="margin-top:14px"><label for="light-level">ความสว่าง <span class="num" id="light-level-v">100</span>%</label>
+      <input type="range" id="light-level" min="0" max="100" step="5" style="width:100%;accent-color:var(--sky)"></div>
+    <p class="hint">ไฟของกล่องต่อผ่านวงจรขับ LED ที่ช่อง Outputs (output1–4) หรือ Relays ของบอร์ด ถ้าช่องเดียวสว่างไม่พอ ติ๊กเลือกหลายช่องในตั้งค่าด้านล่าง ปุ่มนี้จะเปิดปิดทุกช่องพร้อมกัน (ไฟ LED บนตัวบอร์ดเองสั่งจากคอมพิวเตอร์ไม่ได้ในรุ่น 7)</p>
+
+    <div class="section-head section"><h2>ส่งคำสั่งไปที่บอร์ด</h2></div>
     <div class="row" style="margin-top:12px">
       <button class="btn" type="button" id="cmd-beep">Beep</button>
       <button class="btn" type="button" id="cmd-clock">ตั้งนาฬิกาบอร์ดตามคอมพิวเตอร์</button>
@@ -76,7 +121,7 @@
 
     <form class="section" id="settings">
       <div class="section-head"><h2>ตั้งค่าพอร์ตเซนเซอร์</h2></div>
-      <p class="hint" style="margin-top:10px">บันทึกไว้ในเบราว์เซอร์เครื่องนี้ ค่าอุณหภูมิ = ค่าดิบ × ตัวคูณ + ค่าชดเชย ให้สอบเทียบกับเทอร์โมมิเตอร์ก่อนใช้จริง</p>
+      <p class="hint" style="margin-top:12px">บันทึกไว้ในเบราว์เซอร์เครื่องนี้ ค่าอุณหภูมิ = ค่าดิบ × ตัวคูณ + ค่าชดเชย ได้ตัวคูณและเกณฑ์ IR อัตโนมัติจาก <a href="#calibrate">สอบเทียบเซนเซอร์</a> ด้านล่าง</p>
       <div class="grid g3" style="gap:12px 16px">
         <div class="field"><label>พอร์ตอุณหภูมิ</label><select name="tempPort">{% for p in [1,2,3,4] %}<option>{{ p }}</option>{% endfor %}</select></div>
         <div class="field"><label>ตัวคูณ</label><input type="number" step="any" name="tempScale"></div>
@@ -84,11 +129,80 @@
         <div class="field"><label>พอร์ต IR</label><select name="irPort">{% for p in [1,2,3,4] %}<option>{{ p }}</option>{% endfor %}</select></div>
         <div class="field"><label>เกณฑ์ IR</label><input type="number" step="1" name="irThreshold"></div>
         <div class="field"><label>มีแท่นเมื่อค่า</label><select name="irPresentWhenHigh"><option value="1">สูงกว่าเกณฑ์</option><option value="0">ต่ำกว่าเกณฑ์</option></select></div>
+        <div class="field"><label>ไฟ LED ต่อที่</label><select name="lightOutput"><option value="motor">ช่อง Outputs</option><option value="relay">ช่อง Relays</option></select></div>
+        <div class="field"><label>ช่องที่ต่อไฟ (เลือกได้หลายช่อง)</label>
+          <div class="row" style="gap:8px 16px">{% for p in [1,2,3,4] %}<label class="check" style="font-weight:400"><input type="checkbox" name="lightPorts" value="{{ p }}"> {{ p }}</label>{% endfor %}</div>
+          <div class="hint" id="light-port-name">output1</div></div>
+        <div class="field"><label>ขั้วไฟ</label><label class="check" style="font-weight:400"><input type="checkbox" name="lightReverse"> สลับขั้ว</label>
+          <div class="hint">ติ๊กถ้าสั่งเปิดแล้วไฟไม่ติด</div></div>
       </div>
       <button class="btn" type="submit">บันทึกการตั้งค่า</button> <span class="small muted" id="saved"></span>
     </form>
   </aside>
 </div>
+
+<section class="section" id="calibrate">
+  <div class="section-head"><h2>สอบเทียบเซนเซอร์ก่อนทดลอง</h2><span class="small muted">ทำทุกครั้งที่เปลี่ยนเซนเซอร์ ย้ายพอร์ต หรือก่อนเริ่มชุดการทดลองใหม่</span></div>
+  <div class="cal-grid">
+    <div>
+      <h3>อุณหภูมิน้ำ (พอร์ต <span class="p-temp">1</span>)</h3>
+      <div class="cal-state" id="t-state"></div>
+      <ol class="cal-steps">
+        <li>จุ่มหัววัดของบอร์ดกับเทอร์โมมิเตอร์อ้างอิงลงในน้ำแก้วเดียวกัน คนเบาๆ</li>
+        <li>รอจนค่าดิบด้านล่างขึ้นว่า "นิ่งแล้ว" อ่านเทอร์โมมิเตอร์ กรอกตัวเลข แล้วกดบันทึก</li>
+        <li>ทำ 3 จุดขึ้นไปให้ครอบช่วงที่จะทดลอง เช่น น้ำเย็น น้ำอุณหภูมิห้อง และน้ำอุ่น</li>
+      </ol>
+      <div class="cal-live"><span class="muted">ค่าดิบตอนนี้</span><span class="value" id="t-live">–</span><span class="steady wait" id="t-steady">ยังไม่ได้เชื่อมต่อบอร์ด</span></div>
+      <div class="row-end">
+        <div class="field" style="width:220px"><label for="t-ref">เทอร์โมมิเตอร์อ่านได้ (°C)</label><input type="number" step="0.1" id="t-ref" placeholder="เช่น 25.4"></div>
+        <button class="btn primary" type="button" id="t-add">บันทึกจุดนี้</button>
+        <span class="small muted" id="t-busy"></span>
+      </div>
+      <div class="table-wrap" style="margin-top:12px"><table>
+        <thead><tr><th>จุด</th><th class="num">ค่าดิบเฉลี่ย</th><th class="num">เทอร์โมมิเตอร์</th><th class="num">ระบบคำนวณได้</th><th class="num">คลาด</th><th></th></tr></thead>
+        <tbody id="t-points"></tbody>
+      </table></div>
+      <div class="cal-fit" id="t-fit" hidden></div>
+    </div>
+    <div>
+      <h3>แท่น Cuvette (IR พอร์ต <span class="p-ir">2</span>)</h3>
+      <div class="cal-state" id="ir-state"></div>
+      <div class="cal-live"><span class="muted">ค่าดิบตอนนี้</span><span class="value" id="ir-live">–</span></div>
+      <div class="ir-step"><span><b>1.</b> เอาแท่นออกจากกล่อง</span><button class="btn" type="button" id="ir-empty">บันทึกตอนไม่มีแท่น</button><span class="got" id="ir-empty-got">ยังไม่ได้บันทึก</span></div>
+      <div class="ir-step"><span><b>2.</b> ใส่แท่นให้เข้าที่เหมือนตอนวัดจริง</span><button class="btn" type="button" id="ir-present">บันทึกตอนมีแท่น</button><span class="got" id="ir-present-got">ยังไม่ได้บันทึก</span></div>
+      <div class="cal-fit" id="ir-fit" hidden></div>
+    </div>
+  </div>
+  <p class="small muted" style="margin-top:12px">แต่ละครั้งที่กดบันทึก เว็บจะเก็บค่าจากบอร์ดต่อเนื่อง 3 วินาทีแล้วใช้ค่าเฉลี่ย ผลสอบเทียบเก็บไว้ในเบราว์เซอร์เครื่องนี้ ถ้าใช้คอมพิวเตอร์เครื่องอื่นต้องสอบเทียบใหม่</p>
+</section>
+
+<section class="section" id="light-trials">
+  <div class="section-head"><h2>วัดความเข้มแสงแบบเทียบจุดเริ่มต้น</h2><span class="small muted">ค่าดิบตอนเริ่มแต่ละครั้งไม่เท่ากันก็เทียบกันได้</span></div>
+  <p style="margin-top:12px">แต่ละครั้งที่ทดลอง ให้กด <b>ตั้งจุดเริ่มต้น</b> ก่อน แล้วค่อยกด <b>บันทึกผลครั้งนี้</b> ตอนจบ เว็บจะคิดผลเทียบกับจุดเริ่มของครั้งนั้นเอง เช่น ครั้งแรกเริ่ม 100 จบ 50 กับครั้งที่สองเริ่ม 50 จบ 25 จะได้ "เหลือ 50%" เท่ากัน</p>
+  <div class="row-end">
+    <div class="field" style="width:200px"><label for="lt-port">เซนเซอร์แสงต่อที่พอร์ต</label><select id="lt-port">{% for p in [1,2,3,4] %}<option>{{ p }}</option>{% endfor %}</select></div>
+    <button class="btn primary" type="button" id="lt-start">ตั้งจุดเริ่มต้น</button>
+    <div class="field" style="width:200px"><label for="lt-start-manual">หรือกรอกจุดเริ่มเอง</label><input type="number" step="any" id="lt-start-manual" placeholder="ค่าดิบ"></div>
+    <button class="btn" type="button" id="lt-start-set">ใช้ค่านี้</button>
+    <span class="small muted" id="lt-busy"></span>
+  </div>
+  <div class="lt-live">
+    <div><div class="label">จุดเริ่มต้น (ครั้งที่ <span id="lt-n">1</span>)</div><div class="value start" id="lt-start-v">–</div><div class="sub" id="lt-start-at">ยังไม่ได้ตั้ง</div></div>
+    <div><div class="label">ค่าดิบตอนนี้</div><div class="value" id="lt-now">–</div><div class="sub">พอร์ต <span id="lt-port-v">3</span></div></div>
+    <div><div class="label">เปลี่ยนจากจุดเริ่ม</div><div class="value" id="lt-delta">–</div><div class="sub" id="lt-pct">–</div></div>
+    <div><div class="label">ดัชนีแสง log₁₀(เริ่ม ÷ ตอนนี้)</div><div class="value" id="lt-abs">–</div><div class="sub">แบบเดียวกับ A* ยิ่งแสงลดยิ่งสูง</div></div>
+  </div>
+  <div class="row">
+    <button class="btn" type="button" id="lt-record">บันทึกผลครั้งนี้</button>
+    <button class="btn" type="button" id="lt-copy">คัดลอกตาราง (วางใน Excel/Sheets)</button>
+    <button class="btn" type="button" id="lt-clear">ล้างผลทั้งหมด</button>
+  </div>
+  <div class="table-wrap" style="margin-top:12px"><table>
+    <thead><tr><th>ครั้งที่</th><th>เวลา</th><th class="num">จุดเริ่มต้น</th><th class="num">ค่าตอนจบ</th><th class="num">เปลี่ยน</th><th class="num">เหลือ</th><th class="num">ดัชนีแสง</th><th></th></tr></thead>
+    <tbody id="lt-rows"></tbody>
+  </table></div>
+  <p class="small muted" style="margin-top:8px">ตั้งจุดเริ่มและบันทึกผลจะเก็บค่า 2 วินาทีแล้วใช้ค่าเฉลี่ย ผลเก็บในเบราว์เซอร์เครื่องนี้ ถ้าเซนเซอร์ให้ค่ามากขึ้นเมื่อแสงน้อยลง (เช่น LDR บางแบบ) ค่า "เหลือ" จะเกิน 100% และดัชนีแสงติดลบ ซึ่งยังเทียบระหว่างครั้งได้เหมือนเดิม</p>
+</section>
 
 <section class="section">
   <div class="section-head"><h2>ใส่ในโปรแกรม Logo บนบอร์ด</h2><span class="small muted">ส่งสถานะเข้าเว็บด้วย sendgmessage</span></div>
@@ -148,15 +262,31 @@ sendgmessage "reason" "TEMP_OUT"</pre>
     const f = $("settings");
     for (const k of ["tempPort", "tempScale", "tempOffset", "irPort", "irThreshold"]) f[k].value = settings[k];
     f.irPresentWhenHigh.value = settings.irPresentWhenHigh ? "1" : "0";
+    f.lightOutput.value = settings.lightOutput; f.querySelectorAll('[name="lightPorts"]').forEach((c) => c.checked = GoGo.lightPortsOf(settings).includes(+c.value)); f.lightReverse.checked = !!settings.lightReverse;
+    const portName = GoGo.lightPortNames(settings);
+    $("light-port-name").textContent = `บนบอร์ดเขียนว่า ${portName}`;
+    $("light-level").value = settings.lightLevel; $("light-level-v").textContent = settings.lightLevel;
+    $("light-where").textContent = `ต่อที่ ${portName}${settings.lightReverse ? " · สลับขั้ว" : ""}`;
     document.querySelectorAll(".p-temp").forEach((el) => el.textContent = settings.tempPort);
     document.querySelectorAll(".p-ir").forEach((el) => el.textContent = settings.irPort);
   }
   $("settings").onsubmit = (e) => {
     e.preventDefault();
     const f = e.target;
-    settings = { tempPort: +f.tempPort.value, tempScale: +f.tempScale.value, tempOffset: +f.tempOffset.value,
-      irPort: +f.irPort.value, irThreshold: +f.irThreshold.value, irPresentWhenHigh: f.irPresentWhenHigh.value === "1" };
-    GoGo.saveSettings(settings); fillSettings(); $("saved").textContent = "บันทึกแล้ว";
+    const prev = settings;
+    if (!f.querySelector('[name="lightPorts"]:checked')) { showError(new Error("เลือกช่องที่ต่อไฟอย่างน้อย 1 ช่อง")); return; }
+    $("error").hidden = true;
+    settings = { ...prev, tempPort: +f.tempPort.value, tempScale: +f.tempScale.value, tempOffset: +f.tempOffset.value,
+      irPort: +f.irPort.value, irThreshold: +f.irThreshold.value, irPresentWhenHigh: f.irPresentWhenHigh.value === "1",
+      lightOutput: f.lightOutput.value, lightPorts: [...f.querySelectorAll('[name="lightPorts"]:checked')].map((c) => +c.value), lightLevel: +$("light-level").value,
+      lightReverse: f.lightReverse.checked };
+    // แก้ตัวคูณ/พอร์ตเอง = ผลสอบเทียบเดิมใช้ไม่ได้แล้ว
+    if (prev.tempCal && (settings.tempScale !== prev.tempScale || settings.tempOffset !== prev.tempOffset || settings.tempPort !== prev.tempPort)) settings.tempCal = null;
+    if (prev.irCal && (settings.irThreshold !== prev.irThreshold || settings.irPresentWhenHigh !== prev.irPresentWhenHigh || settings.irPort !== prev.irPort)) settings.irCal = null;
+    GoGo.saveSettings(settings); fillSettings(); paintCal(); $("saved").textContent = "บันทึกแล้ว";
+    // ช่องที่เอาออกจากรายการ ปิดไฟไว้ก่อน จะได้ไม่ค้างเปิดอยู่โดยเว็บไม่รู้
+    const removed = GoGo.lightPortsOf(prev).filter((p) => prev.lightOutput !== settings.lightOutput || !GoGo.lightPortsOf(settings).includes(p));
+    if (removed.length && link.connected) link.setLight(false, { ...prev, lightPorts: removed }).catch(showError);
   };
   fillSettings();
 
@@ -168,10 +298,12 @@ sendgmessage "reason" "TEMP_OUT"</pre>
     const v = GoGo.readings(r, settings);
     $("r-temp").innerHTML = `${v.temperature ?? "–"}<small>°C</small>`;
     $("r-temp-raw").textContent = `ค่าดิบ ${v.tempRaw ?? "–"}`;
+    $("r-temp-cal").textContent = v.tempCalibrated ? "" : "ยังไม่สอบเทียบ ค่านี้ยังเชื่อไม่ได้";
     $("r-ir").textContent = v.cuvettePresent == null ? "–" : (v.cuvettePresent ? "อยู่ในตำแหน่ง" : "ไม่พบแท่น");
     $("r-ir").style.color = v.cuvettePresent ? "var(--green)" : "var(--red)";
     $("r-ir-raw").textContent = `ค่าดิบ ${v.irRaw ?? "–"}`;
     $("r-board").innerHTML = `${r.boardTemperature ?? "–"}<small>°C</small>`;
+    paintLight(v.light);
     setStatus();
   });
 
@@ -188,15 +320,245 @@ sendgmessage "reason" "TEMP_OUT"</pre>
   link.on("message", paintMessages);
   link.on("packet", () => {
     $("packets").innerHTML = link.packetLog.slice(0, 30).map((p) =>
-      `<tr><td class="nowrap">${time(p.at)}</td><td>${p.type}</td><td>${p.message ? esc(p.message.key + " = " + p.message.value) : "–"}</td><td>${p.hex}</td></tr>`).join("");
+      `<tr><td class="nowrap">${time(p.at)}</td><td>${p.type}</td><td>${p.message ? esc(p.message.key + " = " + p.message.value) : (p.note ? esc(p.note) : "–")}</td><td>${p.hex}</td></tr>`).join("");
   });
+
+  function paintLight(l) {
+    $("light-dot").className = "gg-dot" + (l && l.on ? " on" : "");
+    const silent = link.sentCount > 0 ? "ส่งคำสั่งแล้ว แต่บอร์ดยังไม่ส่งสถานะกลับมา" : "บอร์ดยังไม่ส่งสถานะกลับมา";
+    const name = (p) => (settings.lightOutput === "motor" ? "output" : "relay") + p.port;
+    const many = l && l.ports.length > 1 ? ` ${l.ports.length} ช่อง` : "";
+    $("light-state").textContent = !link.connected ? "ยังไม่ได้เชื่อมต่อบอร์ด" : (!l ? silent
+      : l.on ? `บอร์ดรายงาน: เปิดอยู่${many} ${l.pct}%`
+      : l.partial ? `บอร์ดรายงาน: เปิดแค่ ${l.ports.filter((p) => p.on).map(name).join(", ")} (${l.ports.filter((p) => !p.on).map(name).join(", ")} ยังปิด)`
+      : "บอร์ดรายงาน: ปิดอยู่");
+    $("light-on").classList.toggle("primary", !!(l && l.on));
+  }
+  const setLight = (on) => link.setLight(on, settings).then(() => { $("error").hidden = true; if (!link.lastReport) paintLight(null); }).catch(showError);
+  $("light-on").onclick = () => setLight(true);
+  $("light-off").onclick = () => setLight(false);
+  $("light-level").oninput = (e) => { $("light-level-v").textContent = e.target.value; };
+  $("light-level").onchange = (e) => {
+    settings.lightLevel = +e.target.value; GoGo.saveSettings(settings);
+    const l = link.lastReport && GoGo.lightState(link.lastReport, settings);
+    if (l && l.on) setLight(true);   // ถ้าไฟเปิดอยู่ ปรับความสว่างทันที
+  };
+  link.on("disconnect", () => paintLight(null));
 
   const send = (frame, msg) => link.send(frame).then(() => msg && ($("error").hidden = true)).catch(showError);
   $("cmd-beep").onclick = () => send(GoGo.commands.beep());
   $("cmd-clock").onclick = () => send(GoGo.commands.syncClock(new Date()));
   $("cmd-show").onclick = () => send(GoGo.commands.showText($("cmd-text").value));
 
-  setStatus(); paintMessages();
+  function paintDiag() {
+    $("diag").hidden = !link.connected || link.simulating;
+    const st = link.stats;
+    $("d-total").textContent = st.total; $("d-ok").textContent = st.reports; $("d-bad").textContent = st.badReports;
+    $("d-len").textContent = st.total ? st.lastLen : "–"; $("d-head").textContent = st.lastHead || "–";
+    $("d-sent").textContent = link.sentCount;
+  }
+  setInterval(paintDiag, 500);
+  $("d-copy").onclick = async () => {
+    const info = { at: new Date().toISOString(), browser: navigator.userAgent, device: link.deviceInfo, stats: link.stats,
+      sent: link.sentCount, settings, lastReport: link.lastReport, packets: link.packetLog.slice(0, 10) };
+    const text = JSON.stringify(info, null, 2);
+    try { await navigator.clipboard.writeText(text); $("d-copy").textContent = "คัดลอกแล้ว วางในแชทได้เลย"; }
+    catch (e) { prompt("คัดลอกข้อความนี้", text); }
+  };
+
+  // ---------------------------------------------------------------- สอบเทียบเซนเซอร์
+  const DRAFT_KEY = "ae-gogo-cal-draft";
+  const SAMPLE_MS = 3000;
+  let draft = (() => { try { return JSON.parse(localStorage.getItem(DRAFT_KEY)) || {}; } catch (e) { return {}; } })();
+  draft.points = draft.points || [];
+  const saveDraft = () => { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch (e) { /* ไม่เป็นไร */ } };
+  const fmt = (v, d) => (v == null || !Number.isFinite(v) ? "–" : v.toFixed(d));
+  const sig = (v) => String(+v.toPrecision(4)).replace("-", "−");
+  const when = (t) => new Date(t).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" });
+
+  // เก็บค่าดิบของพอร์ตหนึ่งต่อเนื่องช่วงเวลาหนึ่ง แล้วสรุปเป็นค่าเฉลี่ย
+  function collect(port, ms) {
+    return new Promise((resolve, reject) => {
+      if (!link.connected) { reject(new Error("ต้องเชื่อมต่อบอร์ดก่อนสอบเทียบ")); return; }
+      const vals = [];
+      const fn = (r) => vals.push(r.sensors[port - 1]);
+      link.on("report", fn);
+      setTimeout(() => {
+        link.off("report", fn);
+        const s = GoGo.summarize(vals);
+        s ? resolve(s) : reject(new Error("ไม่ได้รับค่าจากบอร์ดระหว่างเก็บ ลองตรวจสาย USB แล้วกดใหม่"));
+      }, ms);
+    });
+  }
+  const busy = async (btns, label, job) => {
+    btns.forEach((b) => b.disabled = true); $("t-busy").textContent = label;
+    try { return await job(); } catch (e) { showError(e); } finally { btns.forEach((b) => b.disabled = false); $("t-busy").textContent = ""; }
+  };
+
+  // ค่าสดและความนิ่งของเซนเซอร์อุณหภูมิ (ดูย้อนหลัง ~2 วินาที)
+  const recent = [];
+  link.on("report", (r) => {
+    const t = r.sensors[settings.tempPort - 1], ir = r.sensors[settings.irPort - 1];
+    recent.push(t); if (recent.length > 40) recent.shift();
+    if (performance.now() - lastPaint > 140) return;   // วาดพร้อมกับรอบวาดหลัก
+    $("t-live").textContent = t; $("ir-live").textContent = ir;
+    const s = GoGo.summarize(recent);
+    const steady = recent.length >= 30 && (s.max - s.min) <= 3;
+    $("t-steady").className = "steady " + (steady ? "ok" : "wait");
+    $("t-steady").textContent = recent.length < 30 ? "กำลังอ่านค่า…" : (steady ? "นิ่งแล้ว" : `ยังแกว่ง ±${fmt((s.max - s.min) / 2, 1)} รอสักครู่`);
+  });
+  link.on("disconnect", () => { recent.length = 0; $("t-live").textContent = "–"; $("ir-live").textContent = "–";
+    $("t-steady").className = "steady wait"; $("t-steady").textContent = "ยังไม่ได้เชื่อมต่อบอร์ด"; });
+
+  $("t-add").onclick = () => {
+    const ref = parseFloat($("t-ref").value);
+    if (!Number.isFinite(ref)) { $("t-ref").focus(); showError(new Error("กรอกค่าที่อ่านได้จากเทอร์โมมิเตอร์ก่อนกดบันทึก")); return; }
+    busy([$("t-add")], "กำลังเก็บค่า 3 วินาที อย่าขยับหัววัด…", async () => {
+      const s = await collect(settings.tempPort, SAMPLE_MS);
+      $("error").hidden = true;
+      draft.points.push({ raw: s.mean, sd: s.sd, n: s.n, ref, at: Date.now(), port: settings.tempPort });
+      draft.points.sort((a, b) => a.ref - b.ref);
+      saveDraft(); $("t-ref").value = ""; paintCal();
+    });
+  };
+
+  function paintTemp() {
+    const c = settings.tempCal;
+    $("t-state").innerHTML = c
+      ? `<span>ใช้อยู่ <b class="num">°C = ค่าดิบ × ${sig(c.scale)} ${c.offset < 0 ? "−" : "+"} ${fmt(Math.abs(c.offset), 2)}</b></span><span>สอบเทียบเมื่อ ${when(c.at)} · ${c.n} จุด · ${fmt(c.refMin, 1)}–${fmt(c.refMax, 1)} °C</span>`
+      : `<span><b>ยังไม่เคยสอบเทียบ</b> ตอนนี้ใช้ค่าตั้งต้น ค่าดิบ × ${settings.tempScale} + ${settings.tempOffset}</span>`;
+    const pts = draft.points.filter((q) => q.port === settings.tempPort);
+    const fit = GoGo.fitTemperature(pts);
+    $("t-points").innerHTML = pts.length ? pts.map((q, i) => {
+      const est = fit ? q.raw * fit.scale + fit.offset : null;
+      return `<tr><td>${i + 1}</td><td class="num">${fmt(q.raw, 1)} <span class="small muted">±${fmt(q.sd, 1)}</span></td><td class="num">${fmt(q.ref, 1)} °C</td>
+        <td class="num">${est == null ? "–" : fmt(est, 1) + " °C"}</td><td class="num">${est == null ? "–" : fmt(q.ref - est, 2)}</td>
+        <td><button class="btn sm" type="button" data-del="${q.at}">ลบ</button></td></tr>`; }).join("")
+      : '<tr><td colspan="6" class="muted">ยังไม่มีจุด เริ่มจากน้ำแก้วแรกได้เลย</td></tr>';
+    $("t-points").querySelectorAll("[data-del]").forEach((b) => b.onclick = () => {
+      draft.points = draft.points.filter((q) => String(q.at) !== b.dataset.del); saveDraft(); paintCal(); });
+    const box = $("t-fit");
+    box.hidden = pts.length === 0;
+    if (!pts.length) return;
+    if (!fit) { box.innerHTML = pts.length < 2 ? "ต้องมีอย่างน้อย 2 จุดที่อุณหภูมิต่างกัน (แนะนำ 3 จุด)" : "ค่าดิบทุกจุดเท่ากัน คำนวณไม่ได้ ตรวจว่าเลือกพอร์ตอุณหภูมิถูกช่อง"; return; }
+    let note = "";
+    if (fit.n === 2) note = '<div class="cal-warn">มี 2 จุด ยังตรวจไม่ได้ว่าเซนเซอร์เป็นเส้นตรงหรือไม่ เพิ่มอีก 1 จุดตรงกลางช่วง</div>';
+    else if (fit.maxResidual > 0.5) note = `<div class="cal-warn">บางจุดคลาดจากเส้นตรง ${fmt(fit.maxResidual, 2)} °C เซนเซอร์อาจไม่เป็นเส้นตรงในช่วงกว้างนี้ ลองแคบช่วงให้ใกล้อุณหภูมิที่จะทดลอง หรือวัดจุดที่คลาดมากซ้ำ</div>`;
+    else note = `<div class="cal-ok">ทุกจุดคลาดไม่เกิน ${fmt(fit.maxResidual, 2)} °C ใช้ได้</div>`;
+    box.innerHTML = `<div class="eq">°C = ค่าดิบ × ${sig(fit.scale)} ${fit.offset < 0 ? "−" : "+"} ${fmt(Math.abs(fit.offset), 2)}</div>
+      <div class="small muted">R² ${fmt(fit.r2, 4)} · ${fit.n} จุด · ${fmt(fit.refMin, 1)}–${fmt(fit.refMax, 1)} °C</div>${note}
+      <div class="row" style="margin-top:12px"><button class="btn primary" type="button" id="t-apply">ใช้ค่าสอบเทียบนี้</button><button class="btn" type="button" id="t-clear">ล้างจุดทั้งหมด</button></div>`;
+    $("t-apply").onclick = () => {
+      settings = { ...settings, tempScale: +fit.scale.toPrecision(6), tempOffset: +fit.offset.toFixed(4),
+        tempCal: { at: Date.now(), n: fit.n, scale: fit.scale, offset: fit.offset, r2: fit.r2, maxResidual: fit.maxResidual,
+          refMin: fit.refMin, refMax: fit.refMax, points: pts.map(({ raw, ref }) => ({ raw, ref })) } };
+      GoGo.saveSettings(settings); fillSettings(); paintCal();
+    };
+    $("t-clear").onclick = () => { if (confirm("ล้างจุดสอบเทียบทั้งหมด? ค่าที่ใช้อยู่ตอนนี้ไม่ถูกลบ")) { draft.points = []; saveDraft(); paintCal(); } };
+  }
+
+  const irText = (s) => s ? `ได้ ${fmt(s.mean, 0)} (ช่วง ${s.min}–${s.max}, ${s.n} ค่า)` : "ยังไม่ได้บันทึก";
+  ["empty", "present"].forEach((k) => {
+    $("ir-" + k).onclick = () => busy([$("ir-empty"), $("ir-present")], "", async () => {
+      $("ir-" + k + "-got").textContent = "กำลังเก็บค่า 3 วินาที…";
+      try { draft[k] = { ...(await collect(settings.irPort, SAMPLE_MS)), port: settings.irPort }; $("error").hidden = true; saveDraft(); }
+      finally { paintCal(); }
+    });
+  });
+  function paintIr() {
+    const c = settings.irCal;
+    $("ir-state").innerHTML = c
+      ? `<span>ใช้อยู่ <b>เกณฑ์ ${settings.irThreshold}</b> · มีแท่นเมื่อค่า${settings.irPresentWhenHigh ? "สูง" : "ต่ำ"}กว่าเกณฑ์</span><span>สอบเทียบเมื่อ ${when(c.at)}</span>`
+      : `<span><b>ยังไม่เคยสอบเทียบ</b> ตอนนี้ใช้เกณฑ์ตั้งต้น ${settings.irThreshold}</span>`;
+    const e = draft.empty && draft.empty.port === settings.irPort ? draft.empty : null;
+    const p = draft.present && draft.present.port === settings.irPort ? draft.present : null;
+    $("ir-empty-got").textContent = irText(e); $("ir-present-got").textContent = irText(p);
+    const r = GoGo.irThresholdFrom(e, p), box = $("ir-fit");
+    box.hidden = !r; if (!r) return;
+    const note = r.ok ? `<div class="cal-ok">สองสถานะห่างกันชัดเจน (${fmt(r.gap, 0)})</div>`
+      : `<div class="cal-warn">${r.overlap ? "ค่าตอนมีแท่นกับไม่มีแท่นซ้อนกัน" : "ค่าสองสถานะห่างกันน้อย"} บอร์ดอาจแยกไม่ออก ตรวจตำแหน่งเซนเซอร์ IR ปิดฝากล่องกันแสงภายนอก แล้วบันทึกใหม่</div>`;
+    box.innerHTML = `<div class="eq">เกณฑ์ ${r.threshold}</div><div class="small muted">มีแท่นเมื่อค่า${r.presentWhenHigh ? "สูง" : "ต่ำ"}กว่าเกณฑ์</div>${note}
+      <div class="row" style="margin-top:12px"><button class="btn primary" type="button" id="ir-apply">ใช้เกณฑ์นี้</button></div>`;
+    $("ir-apply").onclick = () => {
+      settings = { ...settings, irThreshold: r.threshold, irPresentWhenHigh: r.presentWhenHigh,
+        irCal: { at: Date.now(), empty: e.mean, present: p.mean, gap: r.gap } };
+      GoGo.saveSettings(settings); fillSettings(); paintCal();
+    };
+  }
+  function paintCal() { paintTemp(); paintIr(); }
+  paintCal();
+
+  // ---------------------------------------------------------------- วัดแสงแบบเทียบจุดเริ่มต้น
+  const LT_KEY = "ae-gogo-light-trials";
+  const LT_MS = 2000;
+  let lt = (() => { try { return JSON.parse(localStorage.getItem(LT_KEY)) || {}; } catch (e) { return {}; } })();
+  lt.trials = lt.trials || []; lt.start = lt.start || null;
+  const ltSave = () => { try { localStorage.setItem(LT_KEY, JSON.stringify(lt)); } catch (e) { /* ไม่เป็นไร */ } };
+  const ltPort = () => Number(settings.lightSensorPort) || 3;
+  const signed = (v, d) => (v == null ? "–" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d));
+  const ltBusy = async (label, job) => {
+    const btns = ["lt-start", "lt-start-set", "lt-record"].map($); btns.forEach((b) => b.disabled = true); $("lt-busy").textContent = label;
+    try { await job(); $("error").hidden = true; } catch (e) { showError(e); } finally { btns.forEach((b) => b.disabled = false); $("lt-busy").textContent = ""; }
+  };
+  const setStart = (value, how) => { lt.start = { value, at: Date.now(), port: ltPort(), how }; ltSave(); paintLt(); };
+
+  $("lt-port").value = ltPort();
+  $("lt-port").onchange = (e) => { settings = { ...settings, lightSensorPort: +e.target.value }; GoGo.saveSettings(settings); lt.start = null; ltSave(); paintLt(); };
+  $("lt-start").onclick = () => ltBusy("กำลังอ่านจุดเริ่ม 2 วินาที…", async () => setStart((await collect(ltPort(), LT_MS)).mean, "board"));
+  $("lt-start-set").onclick = () => {
+    const v = parseFloat($("lt-start-manual").value);
+    if (!Number.isFinite(v)) { showError(new Error("กรอกค่าดิบของจุดเริ่มต้นก่อน")); return; }
+    $("error").hidden = true; setStart(v, "manual"); $("lt-start-manual").value = "";
+  };
+  $("lt-record").onclick = () => {
+    if (!lt.start) { showError(new Error("ยังไม่ได้ตั้งจุดเริ่มต้นของครั้งนี้ กด \"ตั้งจุดเริ่มต้น\" ก่อน")); return; }
+    ltBusy("กำลังอ่านค่าตอนจบ 2 วินาที…", async () => {
+      const end = (await collect(ltPort(), LT_MS)).mean;
+      lt.trials.push({ at: Date.now(), port: ltPort(), start: lt.start.value, end, ...GoGo.relativeTo(lt.start.value, end) });
+      lt.start = null; ltSave(); paintLt();
+    });
+  };
+  $("lt-clear").onclick = () => { if (confirm("ล้างผลการวัดแสงทั้งหมด?")) { lt = { trials: [], start: null }; ltSave(); paintLt(); } };
+  $("lt-copy").onclick = async () => {
+    const head = "ครั้งที่\tเวลา\tพอร์ต\tจุดเริ่มต้น\tค่าตอนจบ\tเปลี่ยน\tเหลือ (%)\tดัชนีแสง";
+    const rows = lt.trials.map((t, i) => [i + 1, new Date(t.at).toLocaleString("th-TH"), t.port, t.start.toFixed(1), t.end.toFixed(1),
+      t.delta.toFixed(1), t.pct == null ? "" : t.pct.toFixed(1), t.absorb == null ? "" : t.absorb.toFixed(4)].join("\t"));
+    const text = [head, ...rows].join("\n");
+    try { await navigator.clipboard.writeText(text); $("lt-copy").textContent = "คัดลอกแล้ว"; setTimeout(() => $("lt-copy").textContent = "คัดลอกตาราง (วางใน Excel/Sheets)", 2000); }
+    catch (e) { prompt("คัดลอกข้อความนี้", text); }
+  };
+
+  function paintLtLive(raw) {
+    $("lt-now").textContent = raw == null ? "–" : raw;
+    const r = lt.start && raw != null ? GoGo.relativeTo(lt.start.value, raw) : null;
+    $("lt-delta").textContent = r ? signed(r.delta, 1) : "–";
+    $("lt-pct").textContent = r && r.pct != null ? `เหลือ ${r.pct.toFixed(1)}% ของจุดเริ่ม` : "–";
+    $("lt-abs").textContent = r && r.absorb != null ? r.absorb.toFixed(3) : "–";
+  }
+  function paintLt() {
+    $("lt-port").value = ltPort(); $("lt-port-v").textContent = ltPort();
+    $("lt-n").textContent = lt.trials.length + 1;
+    $("lt-start-v").textContent = lt.start ? lt.start.value.toFixed(1) : "–";
+    $("lt-start-at").textContent = lt.start ? `${lt.start.how === "manual" ? "กรอกเอง" : "อ่านจากบอร์ด"} ${time(lt.start.at)}` : "ยังไม่ได้ตั้ง";
+    $("lt-record").classList.toggle("primary", !!lt.start); $("lt-start").classList.toggle("primary", !lt.start);
+    const rows = lt.trials.map((t, i) => `<tr><td>${i + 1}</td><td class="small nowrap">${time(t.at)}</td><td class="num">${t.start.toFixed(1)}</td><td class="num">${t.end.toFixed(1)}</td>
+      <td class="num">${signed(t.delta, 1)}</td><td class="num">${t.pct == null ? "–" : t.pct.toFixed(1) + "%"}</td><td class="num">${t.absorb == null ? "–" : t.absorb.toFixed(3)}</td>
+      <td><button class="btn sm" type="button" data-lt-del="${t.at}">ลบ</button></td></tr>`);
+    if (lt.trials.length >= 2) {
+      const pct = GoGo.summarize(lt.trials.map((t) => t.pct)), ab = GoGo.summarize(lt.trials.map((t) => t.absorb));
+      rows.push(`<tr class="lt-summary"><td colspan="5">เฉลี่ย ${lt.trials.length} ครั้ง (± ส่วนเบี่ยงเบนมาตรฐาน)</td>
+        <td class="num">${pct ? pct.mean.toFixed(1) + "% ±" + pct.sd.toFixed(1) : "–"}</td><td class="num">${ab ? ab.mean.toFixed(3) + " ±" + ab.sd.toFixed(3) : "–"}</td><td></td></tr>`);
+    }
+    $("lt-rows").innerHTML = rows.length ? rows.join("") : '<tr><td colspan="8" class="muted">ยังไม่มีผล เริ่มจากกด "ตั้งจุดเริ่มต้น"</td></tr>';
+    $("lt-rows").querySelectorAll("[data-lt-del]").forEach((b) => b.onclick = () => {
+      lt.trials = lt.trials.filter((t) => String(t.at) !== b.dataset.ltDel); ltSave(); paintLt(); });
+    if (!link.lastReport) paintLtLive(null);
+  }
+  link.on("report", (r) => { if (performance.now() - lastPaint <= 140) paintLtLive(r.sensors[ltPort() - 1]); });
+  link.on("disconnect", () => paintLtLive(null));
+  paintLt();
+
+  setStatus(); paintMessages(); paintLight(null); paintDiag();
 })();
 </script>
 {% endblock %}

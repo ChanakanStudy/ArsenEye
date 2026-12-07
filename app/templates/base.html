@@ -6,7 +6,7 @@
 <title>{% block title %}ArsenEye{% endblock %} · ArsenEye</title>
 <script>try { const t = localStorage.getItem("ae-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%230a68ab'/><path d='M9 5v22M9 7h8M9 11h5M9 15h8M9 19h5M9 23h8' stroke='white' stroke-width='2.4'/><path d='M9 15h14' stroke='%23d0302a' stroke-width='2.4'/></svg>">
-<link rel="stylesheet" href="/static/css/app.css">
+<link rel="stylesheet" href="{{ asset('css/app.css') }}">
 {% block head %}{% endblock %}
 </head>
 <body>
@@ -26,7 +26,7 @@
     <a class="gogo-chip" id="gogo-chip" href="/gogo" title="สถานะการเชื่อมต่อ GoGo Board"><span class="gg-dot"></span><span id="gogo-chip-text">GoGo Board: ยังไม่เชื่อมต่อ</span></a>
     <div class="rail-foot">
       <b>ผลคัดกรองเบื้องต้น</b> ไม่ใช่การรับรองความปลอดภัยของน้ำ ต้องยืนยันด้วย ICP-MS หรือ AAS ก่อนตัดสินใจ
-      <br><button type="button" class="theme-btn" id="theme-btn">{{ icon('theme') }}<span id="theme-label">โหมดสว่าง/มืด</span></button>
+      <br><button type="button" class="theme-btn" id="theme-btn" title="สลับโหมดสว่าง/มืด">{{ icon('theme') }}<span id="theme-label">โหมดสว่าง/มืด</span></button>
     </div>
   </aside>
   <main class="main">
@@ -39,7 +39,7 @@
 const themeLabel = () => {
   const r = document.documentElement;
   const dark = r.dataset.theme ? r.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-  document.getElementById("theme-label").textContent = dark ? "ตอนนี้: โหมดมืด · กดเพื่อสว่าง" : "ตอนนี้: โหมดสว่าง · กดเพื่อมืด";
+  document.getElementById("theme-label").textContent = dark ? "โหมดสว่าง" : "โหมดมืด";
 };
 themeLabel();
 document.getElementById("theme-btn").addEventListener("click", () => {
@@ -51,7 +51,7 @@ document.getElementById("theme-btn").addEventListener("click", () => {
   window.dispatchEvent(new Event("ae-theme"));
 });
 </script>
-<script src="/static/js/gogo.js"></script>
+<script src="{{ asset('js/gogo.js') }}"></script>
 <script>
 (function () {
   // ทุกหน้า: เชื่อมบอร์ดที่เคยอนุญาตแล้วอัตโนมัติ (ไม่ขึ้นหน้าต่างเลือก) และแสดงสถานะในรางเมนู

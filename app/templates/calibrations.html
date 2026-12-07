@@ -60,7 +60,7 @@
 {% endblock %}
 {% block scripts %}
 <script src="/static/vendor/chart.umd.min.js"></script>
-<script src="/static/js/app.js"></script>
+<script src="{{ asset('js/app.js') }}"></script>
 <script>
 AE.chartDefaults();
 let chart, timer;

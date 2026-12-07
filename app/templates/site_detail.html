@@ -52,7 +52,7 @@
 {% block scripts %}
 <script src="/static/vendor/leaflet/leaflet.js"></script>
 <script src="/static/vendor/chart.umd.min.js"></script>
-<script src="/static/js/app.js"></script>
+<script src="{{ asset('js/app.js') }}"></script>
 <script>
 {% if site.lat is not none %}
 AE.map(document.getElementById("map"), [{ name: {{ site.name|tojson }}, lat: {{ site.lat }}, lng: {{ site.lng }},

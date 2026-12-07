@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import math
+import re
 from typing import Optional
 
 from . import chem
@@ -53,7 +54,10 @@ def gauge(run) -> dict:
         return {**base, "state": "pointer", "pct": round(pct, 2), "edge": edge, "text": f"{v:.1f}"}
     if run.level == "high" and run.conc_estimate is not None and run.conc_estimate > GAUGE_MAX:
         # เกินสเกล: ชี้ที่ปลายไม้วัดโดยไม่บอกตัวเลข (ตัวเลขไม่ได้รับอนุญาตให้แสดง)
-        return {**base, "state": "pointer", "pct": 100.0, "edge": "edge-r", "text": f"> {GAUGE_MAX:g}"}
+        # ใช้ขอบเขตเดียวกับป้ายระดับ (เช่น "> 40" เมื่อเกินช่วงสอบเทียบ) เพื่อไม่ให้ตัวเลขขัดกัน
+        m = re.search(r"> ([\d.]+) µg/L", run.level_label or "")
+        bound = m.group(1) if m else f"{GAUGE_MAX:g}"
+        return {**base, "state": "pointer", "pct": 100.0, "edge": "edge-r", "text": f"> {bound}"}
     left, width = ZONES[run.level]
     return {**base, "state": "zone", "left": round(left, 2), "width": round(width, 2)}
 

@@ -41,7 +41,7 @@
 {% endblock %}
 {% block scripts %}
 <script src="/static/vendor/leaflet/leaflet.js"></script>
-<script src="/static/js/app.js"></script>
+<script src="{{ asset('js/app.js') }}"></script>
 <script>
 const map = AE.map(document.getElementById("map"), [
   {% for s in sites %}{% set r = latest.get(s.id) %}{ name: {{ s.name|tojson }}, lat: {{ s.lat|tojson }}, lng: {{ s.lng|tojson }},
