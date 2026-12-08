@@ -4,5 +4,5 @@
 __pycache__/
 .pytest_cache/
 
-data/arseneye.db
+data/*.db
 data/uploads/

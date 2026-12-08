@@ -1,24 +1,15 @@
 {% extends "base.html" %}
 {% block title %}{{ 'แก้ไข' if sample.id else 'เพิ่ม' }}ตัวอย่างน้ำ{% endblock %}
-{% block disclaimer %}{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>{{ 'แก้ไขตัวอย่าง ' ~ sample.code if sample.id else 'เพิ่มตัวอย่างน้ำ' }}</h1>
-  <p class="muted">ขั้นแรกของการตรวจ: บันทึกรหัสตัวอย่าง แหล่งที่มา วันเวลาเก็บ และลักษณะของน้ำ</p></div></div>
+  <p class="muted">บันทึกรหัสตัวอย่างก่อน แล้วค่อยบันทึกผลการวัดของตัวอย่างนั้น</p></div></div>
 <div class="card" style="max-width:800px">
   <form method="post" action="{{ '/samples/%d/edit'|format(sample.id) if sample.id else '/samples' }}">
     <div class="grid g2">
       <div class="field"><label>รหัสตัวอย่าง *</label><input type="text" name="code" required value="{{ sample.code }}"></div>
-      <div class="field"><label>แหล่งน้ำ</label><select name="site_id"><option value="">— ไม่ระบุ —</option>
-        {% for s in sites %}<option value="{{ s.id }}" {{ 'selected' if sample.site_id == s.id }}>{{ s.name }}</option>{% endfor %}</select>
-        <div class="hint">ยังไม่มีในรายการ? <a href="/sites">เพิ่มแหล่งน้ำ</a></div></div>
-      <div class="field"><label>วันเวลาเก็บ</label><input type="datetime-local" name="collected_at" value="{{ sample.collected_at|dtinput }}"></div>
       <div class="field"><label>ผู้เก็บตัวอย่าง</label><input type="text" name="collector" value="{{ sample.collector }}"></div>
-      <div class="field"><label>สีของน้ำ</label><input type="text" name="color" list="colors" value="{{ sample.color }}">
-        <datalist id="colors"><option>ใส</option><option>ขุ่นเล็กน้อย</option><option>ขุ่น</option><option>สีน้ำตาล</option><option>สีเหลือง</option></datalist></div>
-      <div class="field"><label>ความขุ่น</label><select name="turbidity">
-        {% for t in ['', 'ต่ำ', 'ปานกลาง', 'สูง'] %}<option value="{{ t }}" {{ 'selected' if sample.turbidity == t }}>{{ t or '— ไม่ระบุ —' }}</option>{% endfor %}</select></div>
     </div>
-    <div class="field"><label>หมายเหตุ</label><input type="text" name="note" value="{{ sample.note }}" placeholder="เช่น การกรอง การเก็บรักษา ระยะเวลาก่อนวัด"></div>
+    <div class="field"><label>หมายเหตุ</label><input type="text" name="note" value="{{ sample.note }}" placeholder="เช่น ที่มาของตัวอย่าง การกรอง การเจือจาง"></div>
     <button class="btn primary">บันทึก</button>
     <a class="btn" href="{{ '/samples/%d'|format(sample.id) if sample.id else '/samples' }}">ยกเลิก</a>
   </form>

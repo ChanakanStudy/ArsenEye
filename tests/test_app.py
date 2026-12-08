@@ -1,16 +1,29 @@
+import math
 import re
 
-import cv2
+from app import chem
 
-from tests.test_imaging import strip
+MENU = ["/", "/samples", "/runs", "/gogo", "/linearity", "/calibrations", "/data", "/about"]
 
 
-def test_pages_load_empty(client):
-    for url in ["/", "/sites", "/samples", "/runs", "/measure/image", "/trends", "/calibrations",
-                "/anomalies", "/data", "/about", "/samples/new", "/runs/new"]:
+def test_menu_pages_load(client):
+    for url in MENU + ["/samples/new", "/runs/new"]:
         r = client.get(url)
         assert r.status_code == 200, url
         assert "ArsenEye" in r.text
+
+
+def test_cut_pages_are_gone(client):
+    for url in ["/sites", "/trends", "/anomalies", "/measure/image", "/api/trends", "/api/sites"]:
+        assert client.get(url).status_code == 404, url
+    assert client.post("/demo/seed").status_code in (404, 405)
+    assert client.post("/api/runs", json={}).status_code in (404, 405)
+    assert client.post("/data/import").status_code in (404, 405)
+
+
+def test_gogo_page_has_no_simulate_button(client):
+    page = client.get("/gogo").text
+    assert "btn-sim" not in page and "โหมดจำลอง</button>" not in page
 
 
 def test_404(client):
@@ -18,78 +31,87 @@ def test_404(client):
     assert client.get("/api/runs/99999").json()["detail"]
 
 
-def test_api_run_without_calibration_shows_level_unknown(client):
-    r = client.post("/api/runs", json={"sample_code": "T-001", "a_u": 0.1, "a_o": 0.15, "a_r": 0.03,
-                                      "temperature_c": 27})
-    assert r.status_code == 200, r.text
-    d = r.json()
-    assert d["d_total"] == 0.12 and d["level"] == "unknown" and d["conc_estimate"] is None
-
-
-def test_calibration_flow_and_number_rules(client):
-    pts = "0,0\n10,0.06\n20,0.12\n40,0.24"
-    fit = client.post("/api/calibrations/fit", json={"points": pts}).json()
-    assert abs(fit["m"] - 0.006) < 1e-9
-    # ยังไม่ยืนยัน → ไม่แสดงตัวเลข
-    client.post("/calibrations", data={"name": "test", "kind": "total", "points": pts, "activate": "on"})
-    d = client.post("/api/runs", json={"sample_code": "T-002", "a_u": 0.05, "a_o": 0.10, "a_r": 0.028}).json()
-    assert d["level"] == "high" and d["conc_shown"] is False and d["conc_estimate"] is None
-    # ยืนยันกราฟแล้วคำนวณใหม่ → แสดงตัวเลข 12 µg/L
-    page = client.get("/calibrations").text
-    cal_id = int(re.search(r'/calibrations/(\d+)/verify', page).group(1))
-    client.post(f"/calibrations/{cal_id}/verify")
-    client.post("/calibrations/recompute")
-    run = client.get(f"/api/runs/{d['id']}").json()
-    assert run["conc_shown"] is True and abs(run["conc_estimate"] - 12.0) < 0.01
-
-
-def test_api_rejects_bad_qc(client):
-    r = client.post("/api/runs", json={"sample_code": "T-003", "a_u": 0.1, "a_o": 0.1, "a_r": 0.1, "qc_status": "MAYBE"})
-    assert r.status_code == 422
-
-
-def test_csv_import_all_or_nothing(client):
-    good = "sample_code,site_name,measured_at,a_u,a_o,a_r,qc_status\nC-1,ทดสอบ CSV,2026-11-20 10:00,0.1,0.14,0.03,VALID\n"
-    bad = good + "C-2,ทดสอบ CSV,ไม่ใช่วันที่,0.1,0.14,0.03,VALID\n"
-    r = client.post("/data/import", files={"file": ("x.csv", bad.encode(), "text/csv")})
-    assert "ยังไม่ได้นำเข้า" in r.text
-    assert "C-1" not in client.get("/samples").text
-    r = client.post("/data/import", files={"file": ("x.csv", good.encode(), "text/csv")}, follow_redirects=False)
+def _new_sample(client, code):
+    r = client.post("/samples", data={"code": code, "collector": "ทีม"}, follow_redirects=False)
     assert r.status_code == 303
-    assert "C-1" in client.get("/samples").text
-    csv_text = client.get("/data/runs.csv").content.decode("utf-8-sig")
-    assert "C-1" in csv_text and "ΔA*_total" in csv_text
+    return int(r.headers["location"].split("/")[2].split("?")[0])
 
 
-def test_image_analyze_and_save(client):
-    def png(img):
-        return cv2.imencode(".png", img)[1].tobytes()
-    files = {"sample": ("s.png", png(strip([110, 60, 160])), "image/png"),
-             "blank": ("b.png", png(strip([210, 210, 210])), "image/png"),
-             "dark": ("d.png", png(strip([10, 10, 10])), "image/png")}
-    r = client.post("/api/analyze", files=files, data={"color": "R"})
-    assert r.status_code == 200, r.text
-    a = r.json()
-    assert a["suggested_qc"] == "VALID" and a["d_total"] > 0
-    sample_id = client.post("/samples", data={"code": "IMG-1"}, follow_redirects=False).headers["location"].split("/")[2].split("?")[0]
-    form = {"token": a["token"], "sample_id": sample_id, "qc_status": "VALID", "color_channel": "R"}
-    for ch in "uor":
-        c = a["channels"][ch]
-        form.update({f"p_dark_{ch}": c["p_dark"], f"p_blank_{ch}": c["p_blank"], f"p_sample_{ch}": c["p_sample"], f"a_{ch}": c["a_star"]})
-    r = client.post("/measure/image", data=form, follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"].startswith("/runs/")
-    page = client.get(r.headers["location"].split("?")[0]).text
-    assert "/uploads/runs/" in page
+def _new_run(client, sample_id, **data):
+    form = {"sample_id": sample_id, "qc_status": "VALID", **data}
+    r = client.post("/runs/new", data=form, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    return r.headers["location"]
 
 
-def test_demo_seed_and_anomaly(client):
-    client.post("/demo/seed")
-    assert "DEMO-" in client.get("/samples").text
-    assert client.get("/trends").status_code == 200
-    t = client.get("/api/trends?metric=d_total").json()
-    assert len(t["series"]) >= 5
-    assert "อุณหภูมิ" in client.get("/anomalies").text or "A*" in client.get("/anomalies").text
-    sid = re.search(r'href="/samples/(\d+)">DEMO-', client.get("/samples").text).group(1)
-    assert "พิมพ์" in client.get(f"/samples/{sid}/report").text
-    client.post("/demo/clear")
-    assert "DEMO-" not in client.get("/samples").text
+def test_run_without_calibration_keeps_a_only(client):
+    sid = _new_sample(client, "T-001")
+    loc = _new_run(client, sid, i_dark="10", i0="210", i="110")
+    run_id = int(loc.split("/")[2].split("?")[0])
+    d = client.get(f"/api/runs/{run_id}").json()
+    assert d["a"] == round(math.log10(2), 5)
+    assert d["result"] == "no_cal" and d["p_ug_l"] is None
+
+
+def test_run_needs_light_values(client):
+    sid = _new_sample(client, "T-002")
+    r = client.post("/runs/new", data={"sample_id": sid, "qc_status": "VALID", "i0": "200"}, follow_redirects=False)
+    assert "err=" in r.headers["location"]
+
+
+def test_calibration_flow_number_and_below_lod(client):
+    pts = "5, 0.021\n10, 0.039\n15, 0.062\n20, 0.079"
+    fit = client.post("/api/calibrations/fit", json={"points": pts}).json()
+    assert 0.0039 < fit["k"] < 0.0041 and fit["lod"] > 0
+    client.post("/calibrations", data={"name": "test", "points": pts, "activate": "on"})
+
+    sid = _new_sample(client, "T-003")
+    # A = log10(200/100) ≈ 0.301 → P ≈ 75 µg P/L
+    loc = _new_run(client, sid, i0="200", i="100")
+    page = client.get(loc.split("?")[0]).text
+    run = client.get(f"/api/runs/{loc.split('/')[2].split('?')[0]}").json()
+    assert run["result"] == "ok"
+    assert abs(run["as_eq_ug_l"] - run["p_ug_l"] * chem.AS_PER_P) < 0.01
+    assert chem.EQUIV_NOTE in page and "µg P/L" in page
+    for word in ("ใกล้เกณฑ์", "เกินเกณฑ์"):
+        assert word not in page
+
+    # แสงเกือบเท่า Blank → ต่ำกว่า LOD
+    loc = _new_run(client, sid, i0="200", i="199.99")
+    assert chem.BELOW_LOD_TEXT in client.get(loc.split("?")[0]).text
+
+    # RETRY ไม่คำนวณ P
+    r = client.post("/runs/new", data={"sample_id": sid, "qc_status": "RETRY", "qc_reason": "ค่าแสงยังไม่นิ่ง"},
+                    follow_redirects=False)
+    rid = r.headers["location"].split("/")[2].split("?")[0]
+    assert client.get(f"/api/runs/{rid}").json()["result"] == "qc"
+
+    # เปลี่ยนค่า k แล้วคำนวณใหม่
+    pts2 = "10, 0.081\n20, 0.159\n30, 0.241"
+    k2 = client.post("/api/calibrations/fit", json={"points": pts2}).json()["k"]
+    client.post("/calibrations", data={"name": "k2", "points": pts2, "activate": "on"})
+    client.post("/calibrations/recompute")
+    run = client.get(f"/api/runs/{run['id']}").json()
+    assert abs(run["p_ug_l"] - math.log10(2) / k2) < 0.01
+
+
+def test_calibration_delete_blocked_when_used(client):
+    page = client.get("/calibrations").text
+    ids = re.findall(r"/calibrations/(\d+)/delete", page)
+    # ค่าล่าสุดอยู่บนสุดของตาราง และถูกใช้คำนวณผลอยู่
+    r = client.post(f"/calibrations/{ids[0]}/delete", follow_redirects=False)
+    assert "err=" in r.headers["location"]
+
+
+def test_csv_export(client):
+    text = client.get("/data/runs.csv").content.decode("utf-8-sig")
+    header = text.splitlines()[0]
+    assert "I0" in header and "P (µg P/L)" in header and "ไม่ใช่สารหนูจริง" in header
+    assert "T-003" in text and chem.BELOW_LOD_TEXT in text
+    assert "ΔA" not in text
+
+
+def test_sample_form_has_only_kept_fields(client):
+    page = client.get("/samples/new").text
+    for name in ("site_id", "collected_at", "color", "turbidity"):
+        assert f'name="{name}"' not in page

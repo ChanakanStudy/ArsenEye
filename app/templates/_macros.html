@@ -1,73 +1,30 @@
-{# ป้ายระดับ: ไม้วัดย่อสามช่อง ต่ำ / ใกล้เกณฑ์ / เกินเกณฑ์ #}
-{% macro level_badge(run, full=false) -%}
-  {%- set lv = run.level if run else 'unknown' -%}
-  {%- set short = LEVEL_LABELS[lv] if run else 'ยังไม่มีผล' -%}
-  {%- set detail = run.level_label if run else '' -%}
-  <span class="lvl lvl-{{ lv }}" title="{{ detail }}{% if run and run.level_reason %} — {{ run.level_reason }}{% endif %}"><span class="lvl-segs" aria-hidden="true"><i></i><i></i><i></i></span><span class="lvl-text">{{ short }}{% if full and detail and detail != short %}<br><small>{{ detail[short|length:]|trim|trim('()') }}</small>{% endif %}</span></span>
-{%- endmacro %}
-
 {% macro qc_badge(status) -%}<span class="qc qc-{{ status }}">{{ status }}</span>{%- endmacro %}
 
-{% macro conc(run) -%}
-  {%- if run and run.conc_shown -%}<span class="num"><b>{{ run.conc_estimate|num(1) }}</b></span> <span class="muted">µg/L</span>
-  {%- else -%}<span class="muted small">ซ่อนตัวเลข{% if run %}<br>{{ gauge_data(run).reason }}{% endif %}</span>{%- endif -%}
+{# ค่าฟอสเฟต (µg P/L) ของรอบการวัด: ต่ำกว่า LOD แสดงเป็นข้อความแทนตัวเลข #}
+{% macro p_val(run) -%}
+  {%- if run and run.result == 'ok' -%}<span class="num"><b>{{ run.p_ug_l|num(1) }}</b></span> <span class="muted">µg P/L</span>
+  {%- elif run and run.result == 'below_lod' -%}<span class="below">{{ BELOW_LOD_TEXT }}</span>
+  {%- elif run -%}<span class="muted small">{{ run.result_note or '–' }}</span>
+  {%- else -%}–{%- endif -%}
 {%- endmacro %}
 
-{% macro anomaly_mark(run) -%}
-  {%- if run.anomaly_flag and not run.anomaly_dismissed -%}<span class="flag" title="ควรตรวจสอบ: {{ run.anomaly_reason }}" aria-label="ข้อมูลที่ควรตรวจสอบ"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v13" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M3.8 2.2h9l-2.2 3.3 2.2 3.3h-9z" stroke="currentColor" stroke-width="1.3"/></svg></span>{%- endif -%}
+{# ค่าเทียบเท่า As (µg/L) #}
+{% macro as_val(run) -%}
+  {%- if run and run.result == 'ok' -%}<span class="num"><b>{{ run.as_eq_ug_l|num(1) }}</b></span> <span class="muted">µg/L</span>
+  {%- elif run and run.result == 'below_lod' -%}<span class="below">{{ BELOW_LOD_TEXT }}</span>
+  {%- else -%}<span class="muted">–</span>{%- endif -%}
 {%- endmacro %}
 
-{# ไม้วัดความเข้มข้น 0–20 µg/L #}
-{% macro gauge(run, compact=false, reason=false) -%}
-{%- set g = gauge_data(run) -%}
-<div class="gauge lv-{{ g.level }} {{ 'compact' if compact }} {{ 'is-unknown' if g.state == 'unknown' }}" role="img"
-     aria-label="{% if g.state == 'pointer' %}ไม้วัด: {{ g.text }} ไมโครกรัมต่อลิตร{% elif run %}ไม้วัด: {{ run.level_label }}{% else %}ไม้วัด: ยังไม่มีผล{% endif %}">
-  {%- if g.state == 'pointer' %}<div class="gauge-ptr {{ g.edge }}" style="--pos: {{ g.pct }}%"><b>{{ g.text }}</b></div>{% endif %}
-  {%- if g.state == 'zone' %}<div class="gauge-zone-hl" style="left: {{ g.left }}%; width: {{ g.width }}%"></div>{% endif %}
-  <div class="gauge-scale"></div>
-  <div class="gauge-zones" aria-hidden="true"><i></i><i></i><i></i></div>
-  <div class="gauge-labels" aria-hidden="true">{% for l in g.labels %}<span class="{{ 'mark' if l.mark }}" style="left: {{ l.pct }}%">{{ l.v }}</span>{% endfor %}</div>
-</div>
-{%- if reason and g.reason %}<p class="gauge-hidden">ไม่แสดงตัวเลขเพราะ <b>{{ g.reason }}</b></p>{% endif %}
-{%- endmacro %}
-
-{# ไม้วัด A* ของสามช่อง: หมุด U/O/R และวงเล็บ ΔA* #}
-{% macro mechanism(run) -%}
-{%- set m = mech_data(run) -%}
-{%- if m -%}
-<figure class="mech" style="margin:0">
-<svg viewBox="0 {{ m.vb_y }} {{ m.w }} {{ m.h }}" role="img" aria-label="ค่า A* ของช่อง U O R บนสเกลเดียวกัน">
-  {%- for p in m.pins %}
-  <line class="pin-line pin-{{ p.ch }}" x1="{{ p.x }}" x2="{{ p.x }}" y1="{{ p.top + 20 }}" y2="{{ m.axis_y }}"/>
-  <rect class="pin-{{ p.ch }}" x="{{ p.x - 11 }}" y="{{ p.top }}" width="22" height="20" rx="2"/>
-  <text class="pin-label" x="{{ p.x }}" y="{{ p.top + 15 }}" text-anchor="middle">{{ p.ch|upper }}</text>
-  <text class="pin-value" x="{{ p.x + 15 }}" y="{{ p.top + 14 }}">{{ p.value }}</text>
-  {%- endfor %}
-  <line class="axis" x1="{{ m.x0 }}" x2="{{ m.x1 }}" y1="{{ m.axis_y }}" y2="{{ m.axis_y }}" stroke-width="2"/>
-  {%- for t in m.ticks %}<line class="tick" x1="{{ t.x }}" x2="{{ t.x }}" y1="{{ m.axis_y }}" y2="{{ m.axis_y + 10 }}" stroke-width="1.5"/><text class="tick-label" x="{{ t.x }}" y="{{ m.axis_y + 22 }}" text-anchor="middle">{{ t.label }}</text>{% endfor %}
-  {%- for x in m.minor %}<line class="tick" x1="{{ x }}" x2="{{ x }}" y1="{{ m.axis_y }}" y2="{{ m.axis_y + 5 }}" stroke-width="1"/>{% endfor %}
-  {%- for b in m.brackets %}
-  <path class="bracket {{ 'bracket-total' if b.cls == 'total' }}" d="M{{ b.x1 }} {{ b.y + 6 }} V{{ b.y + 12 }} H{{ b.x2 }} V{{ b.y + 6 }}"/>
-  <text class="bracket-label {{ 'bracket-total-label' if b.cls == 'total' }}" x="{{ b.mid }}" y="{{ b.y + 26 }}" text-anchor="middle">{{ b.label }}</text>
-  {%- endfor %}
-</svg>
-</figure>
-{%- else -%}<p class="muted">ไม่มีค่า A* ครบทั้งสามช่อง</p>{%- endif -%}
-{%- endmacro %}
-
-{% macro screening_note() -%}
-<p class="screening-note"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg><span>ผลคัดกรองเบื้องต้น ไม่ใช่การรับรองความปลอดภัยของน้ำ ต้องยืนยันด้วยวิธีมาตรฐาน (ICP-MS / AAS)</span></p>
+{% macro equiv_note() -%}
+<p class="screening-note"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg><span>{{ EQUIV_NOTE }}</span></p>
 {%- endmacro %}
 
 {% macro icon(name) -%}
 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
 {%- if name == 'home' %}<path d="M4 20V10l8-6 8 6v10z"/><path d="M10 20v-6h4v6"/>
-{%- elif name == 'map' %}<path d="M5 21V4h11l-2 4 2 4H5"/>
 {%- elif name == 'flask' %}<path d="M9 3h6M10 3v6l-5.5 10.5A1 1 0 0 0 5.4 21h13.2a1 1 0 0 0 .9-1.5L14 9V3"/><path d="M7.5 15h9"/>
 {%- elif name == 'list' %}<path d="M9 6h12M9 12h12M9 18h12M3 6h2M3 12h2M3 18h2"/>
 {%- elif name == 'linear' %}<path d="M4 4v16h16"/><path d="M7 17L19 6"/><path d="M8 13h2v2H8zM12 10h2v2h-2zM16 7h2v2h-2z" fill="currentColor" stroke="none"/>
-{%- elif name == 'camera' %}<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/>
-{%- elif name == 'chart' %}<path d="M3 3v18h18"/><path d="M7 15l4-5 4 3 5-7"/>
 {%- elif name == 'ruler' %}<path d="M7 2v20M7 4h4M7 8h7M7 12h4M7 16h7M7 20h4"/>
 {%- elif name == 'alert' %}<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>
 {%- elif name == 'swap' %}<path d="M7 4v16M3 8l4-4 4 4"/><path d="M17 20V4M21 16l-4 4-4-4"/>

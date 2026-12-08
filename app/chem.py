@@ -1,10 +1,9 @@
-"""สูตรคำนวณของ ArsenEye (อ้างอิงหัวข้อ 5.3 ในเล่มข้อเสนอ)
+"""สูตรคำนวณของ ArsenEye (วิธีปัจจุบัน: ฟอสเฟตด้วย molybdenum blue ช่องเดียว)
 
-A*      = log10[(Pblank - Pdark) / (Psample - Pdark)]     ดัชนีแสงเชิงภาพ
-ΔA*_total  = A*_O - A*_R                                   สัมพันธ์กับสารหนูอนินทรีย์รวม
-ΔA*_As(V)  = A*_U - A*_R                                   สัมพันธ์กับ As(V)
-ΔA*_As(III)= A*_O - A*_U                                   สัมพันธ์กับ As(III)
-C       = (ΔA* - b) / m                                    ความเข้มข้นจากกราฟสอบเทียบ
+A   = log10[(I0 − Idark) / (I − Idark)]     I0 = ค่าแสงของ Blank, I = ค่าแสงของตัวอย่าง
+k   = A / C                                   จากจุดมาตรฐาน (เส้นตรงผ่านจุดกำเนิด A = k·C)
+C   = A / k                                   ฟอสเฟต µg P/L
+As  = P × 74.92 / 30.97                       ค่าเทียบเท่า As (µg/L) จากมวลอะตอม ไม่ใช่การวัดสารหนูจริง
 """
 from __future__ import annotations
 
@@ -12,153 +11,107 @@ import math
 from dataclasses import dataclass
 from typing import Optional, Sequence, Tuple
 
-# ค่าแนะนำขององค์การอนามัยโลกสำหรับสารหนูในน้ำดื่ม (µg/L)
-ARSENIC_LIMIT_UG_L = 10.0
-# ต่ำกว่าค่านี้ถือว่า "ต่ำ" ระหว่างค่านี้ถึงเกณฑ์ถือว่า "ใกล้เกณฑ์"
-NEAR_LIMIT_UG_L = 5.0
-
+AS_PER_P = 74.92 / 30.97   # มวลอะตอม As ÷ P
 QC_STATUSES = ("VALID", "RETRY", "INVALID")
+EQUIV_NOTE = "ค่าเทียบเท่าจากฟอสเฟต ไม่ใช่การวัดสารหนูจริง"
+BELOW_LOD_TEXT = "ต่ำกว่าที่เครื่องวัดได้"
 
 
 class ChemError(ValueError):
     """ข้อมูลไม่พอหรือไม่สมเหตุสมผลสำหรับการคำนวณ"""
 
 
-def a_star(p_blank: float, p_sample: float, p_dark: float = 0.0) -> float:
-    """ดัชนีแสงเชิงภาพ A* จากค่าพิกเซลเฉลี่ยของ ROI"""
-    num = p_blank - p_dark
-    den = p_sample - p_dark
+def absorbance(i0: float, i: float, i_dark: float = 0.0) -> float:
+    """ค่าการดูดกลืนแสงจากค่าดิบของเซนเซอร์"""
+    num = i0 - i_dark
+    den = i - i_dark
     if num <= 0:
-        raise ChemError("ค่าพิกเซลภาพ Blank ต้องมากกว่าภาพมืด (Pblank > Pdark)")
+        raise ChemError("ค่าแสงของ Blank (I0) ต้องมากกว่าค่าตอนปิดไฟ (Idark)")
     if den <= 0:
-        raise ChemError("ค่าพิกเซลภาพตัวอย่างต้องมากกว่าภาพมืด (Psample > Pdark)")
+        raise ChemError("ค่าแสงของตัวอย่าง (I) ต้องมากกว่าค่าตอนปิดไฟ (Idark)")
     return math.log10(num / den)
 
 
-@dataclass
-class Deltas:
-    total: float
-    as5: float
-    as3: float
-
-
-def deltas(a_u: float, a_o: float, a_r: float) -> Deltas:
-    """ค่าผลต่างดัชนีระหว่างช่อง U/O/R"""
-    return Deltas(total=a_o - a_r, as5=a_u - a_r, as3=a_o - a_u)
+def as_equivalent(p_ug_l: float) -> float:
+    """แปลงฟอสเฟต (µg P/L) เป็นค่าเทียบเท่า As (µg/L)"""
+    return p_ug_l * AS_PER_P
 
 
 @dataclass
 class Fit:
-    m: float
-    b: float
+    k: float
     r2: float
     n: int
-    sy_x: Optional[float]  # ส่วนเบี่ยงเบนมาตรฐานของค่าคลาดเคลื่อน (ใช้คำนวณ LOD/LOQ)
+    sy_x: Optional[float]   # ส่วนเบี่ยงเบนมาตรฐานของจุดรอบเส้น (ใช้คำนวณ LOD/LOQ)
     lod: Optional[float]
     loq: Optional[float]
     x_min: float
     x_max: float
 
 
-def linear_fit(points: Sequence[Tuple[float, float]]) -> Fit:
-    """ลากเส้นตรงแบบกำลังสองน้อยที่สุด: ΔA* = m·C + b
+def fit_k(points: Sequence[Tuple[float, float]]) -> Fit:
+    """หาค่า k จากจุดมาตรฐาน [(C µg P/L, A), ...] ด้วยกำลังสองน้อยที่สุดของเส้น A = k·C
 
-    points = [(ความเข้มข้น µg/L, ΔA*), ...]
-    LOD = 3.3·s(y/x)/m , LOQ = 10·s(y/x)/m (ต้องมีอย่างน้อย 3 จุด)
+    R² = 1 − SS_res/SS_tot (เทียบกับค่าเฉลี่ยของ A)
+    LOD = 3.3·s/k, LOQ = 10·s/k โดย s = √(SS_res/(n − 1)) (ต้องมีอย่างน้อย 3 จุด)
     """
     pts = [(float(x), float(y)) for x, y in points]
     n = len(pts)
     if n < 2:
         raise ChemError("ต้องมีจุดมาตรฐานอย่างน้อย 2 จุด")
-    xs = [p[0] for p in pts]
-    ys = [p[1] for p in pts]
-    mx = sum(xs) / n
-    my = sum(ys) / n
-    sxx = sum((x - mx) ** 2 for x in xs)
-    if sxx == 0:
+    sxx = sum(x * x for x, _ in pts)
+    if len({x for x, _ in pts}) < 2 or sxx == 0:
         raise ChemError("ความเข้มข้นของจุดมาตรฐานต้องไม่เท่ากันทั้งหมด")
-    sxy = sum((x - mx) * (y - my) for x, y in pts)
-    m = sxy / sxx
-    b = my - m * mx
-    ss_res = sum((y - (m * x + b)) ** 2 for x, y in pts)
-    ss_tot = sum((y - my) ** 2 for y in ys)
+    k = sum(x * y for x, y in pts) / sxx
+    if k <= 0:
+        raise ChemError("ค่า k ต้องเป็นบวก (A ต้องเพิ่มขึ้นเมื่อความเข้มข้นเพิ่มขึ้น)")
+    my = sum(y for _, y in pts) / n
+    ss_res = sum((y - k * x) ** 2 for x, y in pts)
+    ss_tot = sum((y - my) ** 2 for _, y in pts)
     r2 = 1.0 - ss_res / ss_tot if ss_tot > 0 else 1.0
     sy_x = lod = loq = None
-    if n >= 3 and m != 0:
-        sy_x = math.sqrt(ss_res / (n - 2))
-        lod = 3.3 * sy_x / abs(m)
-        loq = 10.0 * sy_x / abs(m)
-    return Fit(m=m, b=b, r2=r2, n=n, sy_x=sy_x, lod=lod, loq=loq, x_min=min(xs), x_max=max(xs))
+    if n >= 3:
+        sy_x = math.sqrt(ss_res / (n - 1))
+        lod = 3.3 * sy_x / k
+        loq = 10.0 * sy_x / k
+    xs = [x for x, _ in pts]
+    return Fit(k=k, r2=r2, n=n, sy_x=sy_x, lod=lod, loq=loq, x_min=min(xs), x_max=max(xs))
 
 
-def concentration(delta: float, m: float, b: float) -> float:
-    if m == 0:
-        raise ChemError("ความชัน m ของกราฟสอบเทียบต้องไม่เป็นศูนย์")
-    return (delta - b) / m
-
-
-# ---------------------------------------------------------------------------
-# การแปลผล: จะแสดงตัวเลข µg/L ก็ต่อเมื่อผ่านเงื่อนไขครบทุกข้อ
-# ---------------------------------------------------------------------------
-
-LEVEL_LABELS = {
-    "low": "ต่ำ",
-    "near": "ใกล้เกณฑ์",
-    "high": "เกินเกณฑ์",
-    "unknown": "สรุปไม่ได้",
-}
+def concentration(a: float, k: float) -> float:
+    if k == 0:
+        raise ChemError("ค่า k ต้องไม่เป็นศูนย์")
+    return a / k
 
 
 @dataclass
 class CalibrationLike:
-    m: float
-    b: float
-    range_min: float
-    range_max: float
-    verified: bool
-    loq: Optional[float] = None
+    k: float
+    lod: Optional[float] = None
+    range_max: Optional[float] = None
 
 
 @dataclass
-class Interpretation:
-    level: str                    # low / near / high / unknown
-    label: str                    # ข้อความภาษาไทยที่แสดงบนหน้าเว็บ
-    estimate: Optional[float]     # ค่าประมาณภายใน (เก็บไว้เสมอถ้าคำนวณได้)
-    show_number: bool             # อนุญาตให้แสดงตัวเลข µg/L หรือไม่
-    reason: str                   # เหตุผลที่ไม่แสดงตัวเลข (ถ้ามี)
+class Result:
+    state: str                  # ok / below_lod / qc / no_cal / none
+    p: Optional[float]          # µg P/L
+    as_eq: Optional[float]      # µg/L
+    note: str
 
 
-def _level_for(conc: float) -> str:
-    if conc >= ARSENIC_LIMIT_UG_L:
-        return "high"
-    if conc >= NEAR_LIMIT_UG_L:
-        return "near"
-    return "low"
-
-
-def interpret(delta: Optional[float], qc_status: str, cal: Optional[CalibrationLike]) -> Interpretation:
+def interpret(a: Optional[float], qc_status: str, cal: Optional[CalibrationLike]) -> Result:
+    """แปลงค่า A เป็นฟอสเฟตและค่าเทียบ As (แสดงเป็นตัวเลข ถ้าต่ำกว่า LOD จะแจ้งว่าต่ำกว่าที่เครื่องวัดได้)"""
     if qc_status != "VALID":
         why = "บอร์ดสั่งวัดซ้ำ" if qc_status == "RETRY" else "ผลไม่ผ่านเกณฑ์คุณภาพ"
-        return Interpretation("unknown", f"สรุปไม่ได้ ({why})", None, False, f"สถานะ QC = {qc_status}")
-    if delta is None:
-        return Interpretation("unknown", "สรุปไม่ได้ (ไม่มีค่า ΔA*)", None, False, "ไม่มีค่าดัชนีครบทั้งสามช่อง")
+        return Result("qc", None, None, f"ไม่คำนวณ ({why})")
+    if a is None:
+        return Result("none", None, None, "ไม่มีค่า A")
     if cal is None:
-        return Interpretation("unknown", "สรุปไม่ได้ (ยังไม่มีกราฟสอบเทียบ)", None, False, "ยังไม่ได้ตั้งกราฟสอบเทียบที่ใช้งาน")
-
-    est = concentration(delta, cal.m, cal.b)
-    level = _level_for(est)
-
-    if est > cal.range_max:
-        # สูงกว่าจุดมาตรฐานสูงสุด: บอกได้ว่าสูง แต่ไม่บอกตัวเลข
-        level = "high" if cal.range_max >= ARSENIC_LIMIT_UG_L else _level_for(cal.range_max)
-        return Interpretation(level, f"{LEVEL_LABELS[level]} (สูงกว่าช่วงสอบเทียบ > {cal.range_max:g} µg/L)",
-                              est, False, "ค่าอยู่นอกช่วงกราฟสอบเทียบ")
-    if est < cal.range_min:
-        return Interpretation("low", f"ต่ำ (ต่ำกว่าช่วงสอบเทียบ < {cal.range_min:g} µg/L)",
-                              est, False, "ค่าอยู่นอกช่วงกราฟสอบเทียบ")
-    if not cal.verified:
-        return Interpretation(level, f"{LEVEL_LABELS[level]} (ระดับคัดกรอง)", est, False,
-                              "กราฟสอบเทียบยังไม่ผ่านการยืนยันจากห้องปฏิบัติการ")
-    if cal.loq is not None and est < cal.loq:
-        return Interpretation("low", f"ต่ำ (< LOQ {cal.loq:.1f} µg/L)", est, False, "ต่ำกว่าขีดจำกัดการวัดเชิงปริมาณ")
-    return Interpretation(level, LEVEL_LABELS[level], est, True, "")
+        return Result("no_cal", None, None, "ยังไม่มีค่าสอบเทียบ k")
+    p = concentration(a, cal.k)
+    if p <= 0 or (cal.lod is not None and p < cal.lod):
+        return Result("below_lod", p, as_equivalent(p), BELOW_LOD_TEXT)
+    note = ""
+    if cal.range_max is not None and p > cal.range_max:
+        note = f"สูงกว่าจุดมาตรฐานสูงสุด ({cal.range_max:g} µg P/L) ค่าอาจคลาดเคลื่อน"
+    return Result("ok", p, as_equivalent(p), note)

@@ -5,68 +5,78 @@ import pytest
 from app import chem
 
 
-def test_a_star_formula():
-    assert chem.a_star(210, 110, 10) == pytest.approx(math.log10(200 / 100))
-    assert chem.a_star(200, 200) == 0
+def test_absorbance_formula():
+    assert chem.absorbance(210, 110, 10) == pytest.approx(math.log10(200 / 100))
+    assert chem.absorbance(200, 200) == 0
 
 
-def test_a_star_rejects_bad_pixels():
+def test_absorbance_rejects_bad_light():
     with pytest.raises(chem.ChemError):
-        chem.a_star(10, 50, 10)      # blank = dark
+        chem.absorbance(10, 50, 10)      # Blank = dark
     with pytest.raises(chem.ChemError):
-        chem.a_star(200, 5, 10)      # sample < dark
+        chem.absorbance(200, 5, 10)      # ตัวอย่างต่ำกว่า dark
 
 
-def test_deltas():
-    d = chem.deltas(a_u=0.12, a_o=0.18, a_r=0.04)
-    assert d.total == pytest.approx(0.14)
-    assert d.as5 == pytest.approx(0.08)
-    assert d.as3 == pytest.approx(0.06)
+def test_as_equivalent_uses_atomic_masses():
+    assert chem.as_equivalent(30.97) == pytest.approx(74.92)
+    assert chem.AS_PER_P == pytest.approx(2.4191, abs=1e-4)
 
 
-def test_linear_fit_exact_line():
-    pts = [(0, 0.01), (10, 0.07), (20, 0.13), (40, 0.25)]
-    f = chem.linear_fit(pts)
-    assert f.m == pytest.approx(0.006)
-    assert f.b == pytest.approx(0.01)
+def test_fit_k_through_origin():
+    pts = [(5, 0.02), (10, 0.04), (15, 0.06), (20, 0.08)]
+    f = chem.fit_k(pts)
+    assert f.k == pytest.approx(0.004)
     assert f.r2 == pytest.approx(1.0)
-    assert (f.x_min, f.x_max) == (0, 40)
-    assert chem.concentration(0.07, f.m, f.b) == pytest.approx(10)
+    assert f.lod == pytest.approx(0.0) and f.loq == pytest.approx(0.0)
+    assert (f.x_min, f.x_max) == (5, 20)
+    assert chem.concentration(0.04, f.k) == pytest.approx(10)
 
 
-def test_linear_fit_needs_points():
+def test_fit_k_lod_from_scatter():
+    pts = [(5, 0.021), (10, 0.039), (15, 0.062), (20, 0.079)]
+    f = chem.fit_k(pts)
+    ss = sum((y - f.k * x) ** 2 for x, y in pts)
+    s = math.sqrt(ss / 3)
+    assert f.lod == pytest.approx(3.3 * s / f.k) and f.loq == pytest.approx(10 * s / f.k)
+    assert f.r2 > 0.99
+
+
+def test_fit_k_needs_points_and_positive_slope():
     with pytest.raises(chem.ChemError):
-        chem.linear_fit([(1, 0.1)])
+        chem.fit_k([(1, 0.1)])
     with pytest.raises(chem.ChemError):
-        chem.linear_fit([(5, 0.1), (5, 0.2)])
+        chem.fit_k([(5, 0.1), (5, 0.2)])
+    with pytest.raises(chem.ChemError):
+        chem.fit_k([(5, -0.1), (10, -0.2)])
 
 
-CAL = chem.CalibrationLike(m=0.006, b=0.0, range_min=0, range_max=40, verified=True, loq=1.0)
+CAL = chem.CalibrationLike(k=0.004, lod=1.0, range_max=20)
 
 
-def test_interpret_shows_number_only_when_all_conditions_met():
-    r = chem.interpret(0.072, "VALID", CAL)            # 12 µg/L
-    assert r.show_number and r.level == "high" and r.estimate == pytest.approx(12)
-    assert chem.interpret(0.036, "VALID", CAL).level == "near"
-    assert chem.interpret(0.012, "VALID", CAL).level == "low"
+def test_interpret_shows_number():
+    r = chem.interpret(0.04, "VALID", CAL)              # 10 µg P/L
+    assert r.state == "ok" and r.p == pytest.approx(10)
+    assert r.as_eq == pytest.approx(10 * 74.92 / 30.97)
+    assert r.note == ""
 
 
-@pytest.mark.parametrize("delta,qc,cal,level", [
-    (0.072, "RETRY", CAL, "unknown"),
-    (0.072, "INVALID", CAL, "unknown"),
-    (0.072, "VALID", None, "unknown"),
-    (None, "VALID", CAL, "unknown"),
+def test_interpret_below_lod_and_negative():
+    r = chem.interpret(0.002, "VALID", CAL)             # 0.5 < LOD 1.0
+    assert r.state == "below_lod" and r.note == chem.BELOW_LOD_TEXT
+    assert chem.interpret(-0.01, "VALID", CAL).state == "below_lod"
+
+
+def test_interpret_above_range_keeps_number_with_note():
+    r = chem.interpret(0.12, "VALID", CAL)              # 30 > 20
+    assert r.state == "ok" and r.p == pytest.approx(30) and "สูงกว่าจุดมาตรฐาน" in r.note
+
+
+@pytest.mark.parametrize("a,qc,cal,state", [
+    (0.04, "RETRY", CAL, "qc"),
+    (0.04, "INVALID", CAL, "qc"),
+    (0.04, "VALID", None, "no_cal"),
+    (None, "VALID", CAL, "none"),
 ])
-def test_interpret_unknown(delta, qc, cal, level):
-    r = chem.interpret(delta, qc, cal)
-    assert r.level == level and not r.show_number
-
-
-def test_interpret_hides_number_if_unverified_or_out_of_range():
-    unverified = chem.CalibrationLike(0.006, 0.0, 0, 40, verified=False)
-    r = chem.interpret(0.072, "VALID", unverified)
-    assert r.level == "high" and not r.show_number
-    r = chem.interpret(0.5, "VALID", CAL)             # ~83 µg/L > ช่วง 40
-    assert r.level == "high" and not r.show_number
-    r = chem.interpret(0.003, "VALID", CAL)           # 0.5 µg/L < LOQ
-    assert r.level == "low" and not r.show_number
+def test_interpret_without_number(a, qc, cal, state):
+    r = chem.interpret(a, qc, cal)
+    assert r.state == state and r.p is None and r.as_eq is None

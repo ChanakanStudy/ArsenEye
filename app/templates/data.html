@@ -1,23 +1,8 @@
 {% extends "base.html" %}
-{% block title %}นำเข้า/ส่งออก{% endblock %}
-{% block disclaimer %}{% endblock %}
+{% block title %}ส่งออก{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>นำเข้า / ส่งออกข้อมูล</h1><p class="muted">ไฟล์ CSV เปิดด้วย Excel หรือ Google Sheets ได้</p></div></div>
+<div class="page-head"><div><h1>ส่งออกข้อมูล</h1><p class="muted">ไฟล์ CSV เปิดด้วย Excel หรือ Google Sheets ได้</p></div></div>
 <div class="grid g2">
-  <div class="card">
-    <h2>นำเข้าผลการวัดจาก CSV</h2>
-    <p class="small">คอลัมน์: {% for c in columns %}<code>{{ c }}</code>{{ ', ' if not loop.last }}{% endfor %}</p>
-    <p class="small muted">จำเป็น: sample_code, measured_at, a_u, a_o, a_r · ถ้ายังไม่มีรหัสตัวอย่างหรือแหล่งน้ำ ระบบจะสร้างให้ · วันเวลาใช้รูปแบบ <code>2026-11-20 13:10</code> หรือ <code>20/11/2569 13:10</code></p>
-    <p><a class="btn sm" href="/data/template.csv">ดาวน์โหลดไฟล์ต้นแบบ</a></p>
-    {% if import_errors %}
-    <div class="flash err small"><b>ยังไม่ได้นำเข้า เพราะพบข้อผิดพลาด {{ import_errors|length }} แถว</b> (แก้ไฟล์แล้วนำเข้าใหม่)<br>
-      <ul style="margin:6px 0 0;padding-left:18px">{% for e in import_errors[:30] %}<li>{{ e }}</li>{% endfor %}</ul>{% if import_errors|length > 30 %}<p>และอีก {{ import_errors|length - 30 }} แถว</p>{% endif %}</div>
-    {% endif %}
-    <form method="post" action="/data/import" enctype="multipart/form-data" class="row-end">
-      <div class="field" style="flex:1"><label>ไฟล์ CSV</label><input type="file" name="file" accept=".csv,text/csv" required></div>
-      <button class="btn primary">นำเข้า</button>
-    </form>
-  </div>
   <div class="card">
     <h2>ส่งออกผลการวัด (CSV)</h2>
     <form method="get" action="/data/runs.csv">
@@ -25,20 +10,14 @@
         <div class="field"><label>ตั้งแต่วันที่</label><input type="date" name="start"></div>
         <div class="field"><label>ถึงวันที่</label><input type="date" name="end"></div>
       </div>
-      <div class="field"><label>แหล่งน้ำ</label><select name="site_id"><option value="">ทั้งหมด</option>{% for s in sites %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></div>
       <button class="btn primary">ดาวน์โหลด CSV</button>
     </form>
-    <p class="small muted" style="margin-top:10px">คอลัมน์ความเข้มข้นจะมีตัวเลขเฉพาะรอบที่ผ่านเงื่อนไขการแสดงตัวเลขเท่านั้น</p>
-    <h3 style="margin-top:18px">รายงาน PDF</h3>
-    <p class="small">เปิดหน้า <a href="/samples">ตัวอย่างน้ำ</a> → เลือกตัวอย่าง → ปุ่ม "รายงาน / PDF" → พิมพ์ หรือ "บันทึกเป็น PDF"</p>
-    <h3 style="margin-top:18px">สำรองข้อมูล</h3>
-    <p class="small">ข้อมูลทั้งหมดอยู่ในโฟลเดอร์ <code>Webapp/data/</code> (ไฟล์ <code>arseneye.db</code> และภาพใน <code>uploads/</code>) คัดลอกทั้งโฟลเดอร์ไปเก็บไว้ได้เลย</p>
+    <p class="small muted" style="margin-top:10px">คอลัมน์: รหัสตัวอย่าง วันเวลาวัด อุณหภูมิ I<sub>dark</sub> I<sub>0</sub> I A สถานะ QC ฟอสเฟต (µg P/L) และค่าเทียบ As (µg/L) · รอบที่ต่ำกว่า LOD จะเขียนว่า "{{ BELOW_LOD_TEXT }}" แทนตัวเลข</p>
+    <p class="small muted">{{ EQUIV_NOTE }}</p>
   </div>
-</div>
-<div class="card" style="margin-top:16px">
-  <h2>ส่งผลอัตโนมัติจากโปรแกรมอื่น (API)</h2>
-  <p class="small">โปรแกรมวิเคราะห์ภาพหรือสคริปต์ที่อ่านค่าจาก GoGo Board ส่งผลเข้ามาได้ที่ <code>POST /api/runs</code> ดูตัวอย่างใน <code>bridge/gogo_bridge.py</code> และเอกสาร API แบบโต้ตอบที่ <a href="/docs" target="_blank">/docs</a></p>
-<pre class="mono small">curl -X POST http://localhost:8000/api/runs -H "Content-Type: application/json" \
-  -d '{"sample_code":"AE-2569-001","temperature_c":27.4,"a_u":0.11,"a_o":0.16,"a_r":0.04,"qc_status":"VALID"}'</pre>
+  <div class="card">
+    <h2>สำรองข้อมูล</h2>
+    <p class="small">ข้อมูลทั้งหมดอยู่ในไฟล์ <code>Webapp/data/arseneye.db</code> คัดลอกไฟล์นี้ไปเก็บไว้ได้เลย</p>
+  </div>
 </div>
 {% endblock %}

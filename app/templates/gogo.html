@@ -62,7 +62,6 @@
     <span class="gg-status"><span class="gg-dot" id="dot"></span><span id="status">ยังไม่ได้เชื่อมต่อ</span></span>
     <button class="btn primary" id="btn-connect" type="button">{{ icon('usb') }}เชื่อมต่อบอร์ด</button>
     <button class="btn" id="btn-disconnect" type="button" hidden>ตัดการเชื่อมต่อ</button>
-    <button class="btn" id="btn-sim" type="button">โหมดจำลอง</button>
   </div>
 </header>
 
@@ -190,7 +189,7 @@
     <div><div class="label">จุดเริ่มต้น (ครั้งที่ <span id="lt-n">1</span>)</div><div class="value start" id="lt-start-v">–</div><div class="sub" id="lt-start-at">ยังไม่ได้ตั้ง</div></div>
     <div><div class="label">ค่าดิบตอนนี้</div><div class="value" id="lt-now">–</div><div class="sub">พอร์ต <span id="lt-port-v">3</span></div></div>
     <div><div class="label">เปลี่ยนจากจุดเริ่ม</div><div class="value" id="lt-delta">–</div><div class="sub" id="lt-pct">–</div></div>
-    <div><div class="label">ดัชนีแสง log₁₀(เริ่ม ÷ ตอนนี้)</div><div class="value" id="lt-abs">–</div><div class="sub">แบบเดียวกับ A* ยิ่งแสงลดยิ่งสูง</div></div>
+    <div><div class="label">ดัชนีแสง log₁₀(เริ่ม ÷ ตอนนี้)</div><div class="value" id="lt-abs">–</div><div class="sub">แบบเดียวกับค่า A ยิ่งแสงลดยิ่งสูง</div></div>
   </div>
   <div class="row">
     <button class="btn" type="button" id="lt-record">บันทึกผลครั้งนี้</button>
@@ -206,7 +205,7 @@
 
 <section class="section">
   <div class="section-head"><h2>ใส่ในโปรแกรม Logo บนบอร์ด</h2><span class="small muted">ส่งสถานะเข้าเว็บด้วย sendgmessage</span></div>
-  <p style="margin-top:12px">ในโปรแกรม state machine บน GoGo Board ให้ส่งข้อความตามนี้ เว็บจะรับไปเติมในหน้า <a href="/measure/image">วิเคราะห์ภาพ U/O/R</a> ให้อัตโนมัติ</p>
+  <p style="margin-top:12px">ในโปรแกรม state machine บน GoGo Board ให้ส่งข้อความตามนี้ เว็บจะรับไปเติมในหน้า <a href="/runs/new">บันทึกผลการวัด</a> ให้อัตโนมัติ</p>
 <pre class="logo mono">sendgmessage "state" "CAPTURE"
 sendgmessage "temp" watertemp
 sendgmessage "qc" "VALID"
@@ -246,7 +245,7 @@ sendgmessage "reason" "TEMP_OUT"</pre>
     const on = link.connected;
     $("dot").className = "gg-dot" + (on ? (link.simulating ? " sim" : " on") : "");
     $("status").textContent = on ? (link.simulating ? "โหมดจำลอง (ข้อมูลสมมติ)" : "เชื่อมต่อแล้ว") : "ยังไม่ได้เชื่อมต่อ";
-    $("btn-connect").hidden = on; $("btn-disconnect").hidden = !on; $("btn-sim").hidden = on;
+    $("btn-connect").hidden = on; $("btn-disconnect").hidden = !on;
     if (!on) { ["s1","s2","s3","s4"].forEach((k) => $(k).textContent = "–"); $("board-info").textContent = "–"; }
   }
   $("btn-connect").onclick = async () => {
@@ -255,7 +254,6 @@ sendgmessage "reason" "TEMP_OUT"</pre>
     catch (e) { if (e.name !== "NotFoundError") showError(e); }
   };
   $("btn-disconnect").onclick = () => link.disconnect();
-  $("btn-sim").onclick = () => link.simulate();
   link.on("connect", setStatus).on("disconnect", setStatus).on("error", showError);
 
   function fillSettings() {

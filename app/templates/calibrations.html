@@ -1,61 +1,54 @@
 {% extends "base.html" %}
 {% block title %}สอบเทียบ{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>กราฟสอบเทียบ</h1>
-  <p class="muted">ความสัมพันธ์ ΔA* = m·C + b จากสารมาตรฐาน ใช้คำนวณ C = (ΔA* − b)/m · ตัวเลข µg/L จะแสดงเฉพาะเมื่อกราฟ <b>ยืนยันแล้ว</b> และค่าอยู่ในช่วงสอบเทียบ</p></div>
-  <form method="post" action="/calibrations/recompute" onsubmit="return confirm('คำนวณผลของทุกรอบใหม่ด้วยกราฟที่ใช้งานอยู่?')"><button class="btn">คำนวณผลเดิมใหม่</button></form></div>
+<div class="page-head"><div><h1>สอบเทียบ</h1>
+  <p class="muted">วัดสารละลายฟอสเฟตมาตรฐานแล้วหาค่า k จาก A = k·C (เส้นตรงผ่านจุดกำเนิด) · ใช้คำนวณ P = A/k และค่าเทียบ As = P × {{ '%.3f'|format(AS_PER_P) }}</p></div>
+  <form method="post" action="/calibrations/recompute" onsubmit="return confirm('คำนวณผลของทุกรอบใหม่ด้วยค่า k ที่ใช้งานอยู่?')"><button class="btn">คำนวณผลเดิมใหม่</button></form></div>
 
 <div class="grid g2">
   <form class="card" method="post" action="/calibrations">
-    <h2>สร้างกราฟใหม่</h2>
-    <div class="grid g2">
-      <div class="field"><label>ชื่อ</label><input type="text" name="name" placeholder="เช่น As(V) มาตรฐาน ชุดที่ 1"></div>
-      <div class="field"><label>ชนิด</label><select name="kind">{% for k, v in KIND_LABELS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
-    </div>
-    <div class="field"><label>จุดมาตรฐาน: ความเข้มข้น (µg/L), ΔA* — บรรทัดละจุด</label>
-      <textarea name="points" id="points" rows="7" placeholder="0, 0.003&#10;5, 0.032&#10;10, 0.061&#10;20, 0.124"></textarea>
-      <div class="hint">วางจาก Excel ได้ (คั่นด้วย tab หรือ ,) · ต้องมีอย่างน้อย 3 จุดจึงคำนวณ LOD/LOQ ได้</div></div>
+    <h2>ค่าสอบเทียบใหม่</h2>
+    <div class="field"><label>ชื่อ</label><input type="text" name="name" placeholder="เช่น ฟอสเฟตมาตรฐาน ชุดที่ 1"></div>
+    <div class="field"><label>จุดมาตรฐาน: ความเข้มข้น (µg P/L), A — บรรทัดละจุด</label>
+      <textarea name="points" id="points" rows="7" placeholder="5, 0.021&#10;10, 0.040&#10;15, 0.062&#10;20, 0.081"></textarea>
+      <div class="hint">วางจาก Excel ได้ (คั่นด้วย tab หรือ ,) · ต้องมีอย่างน้อย 3 จุดจึงคำนวณ LOD/LOQ ได้ · ดูค่า A ของแต่ละชุดได้จากหน้า <a href="/linearity">ทดสอบเซนเซอร์แสง</a></div></div>
     <div class="grid g2">
       <div class="field"><label>วันที่สอบเทียบ</label><input type="datetime-local" name="calibrated_at" value="{{ now|dtinput }}"></div>
-      <div class="field"><label>หมายเหตุ</label><input type="text" name="note" placeholder="ห้องปฏิบัติการ / ผู้ควบคุม"></div>
+      <div class="field"><label>หมายเหตุ</label><input type="text" name="note" placeholder="ผู้วัด / ล็อตสารเคมี"></div>
     </div>
-    <label class="check"><input type="checkbox" name="activate" checked> ใช้กราฟนี้คำนวณผลที่บันทึกใหม่</label>
-    <label class="check" style="margin-bottom:14px"><input type="checkbox" name="verified"> ยืนยันแล้วโดยห้องปฏิบัติการ (อนุญาตให้แสดงตัวเลข µg/L)</label>
-    <button class="btn primary">บันทึกกราฟ</button>
+    <label class="check" style="margin-bottom:14px"><input type="checkbox" name="activate" checked> ใช้ค่านี้คำนวณผลที่บันทึกใหม่</label>
+    <button class="btn primary">บันทึกค่าสอบเทียบ</button>
   </form>
   <div class="card">
-    <h2>ตัวอย่างกราฟ</h2>
+    <h2>กราฟจุดมาตรฐาน</h2>
     <div class="chart-box short"><canvas id="fit-chart"></canvas></div>
     <div id="fit-out" class="small" style="margin-top:8px"><p class="muted">กรอกจุดมาตรฐานเพื่อดูเส้นตรง</p></div>
   </div>
 </div>
 
 <div class="card" style="margin-top:16px">
-  <h2>กราฟที่บันทึกไว้</h2>
+  <h2>ค่าที่บันทึกไว้</h2>
   {% if cals %}
   <div class="table-wrap"><table>
-    <thead><tr><th>ชื่อ</th><th>ชนิด</th><th>สมการ</th><th class="num">R²</th><th class="num">ช่วง (µg/L)</th><th class="num">LOD / LOQ</th><th>สถานะ</th><th></th></tr></thead>
+    <thead><tr><th>ชื่อ</th><th class="num">k (ต่อ µg P/L)</th><th class="num">R²</th><th class="num">ช่วง (µg P/L)</th><th class="num">LOD / LOQ (µg P/L)</th><th>สถานะ</th><th></th></tr></thead>
     <tbody>
     {% for c in cals %}
       <tr>
         <td>{{ c.name }}<div class="small muted">{{ c.calibrated_at|thdate(False) }}{% if c.note %} · {{ c.note }}{% endif %}</div></td>
-        <td class="small">{{ KIND_LABELS.get(c.kind, c.kind) }}</td>
-        <td class="mono small">ΔA* = {{ c.m|num(5) }}·C {{ '+' if c.b >= 0 else '−' }} {{ (c.b|abs)|num(4) }}</td>
+        <td class="num">{{ c.k|num(5) }}</td>
         <td class="num">{{ c.r2|num(4) }}</td>
         <td class="num">{{ c.range_min|num(1) }}–{{ c.range_max|num(1) }}</td>
         <td class="num">{{ c.lod|num(1) }} / {{ c.loq|num(1) }}</td>
-        <td>{% if c.active %}<span class="qc" style="background:var(--ink);color:var(--plate)">ใช้งานอยู่</span>{% endif %}
-            {% if c.verified %}<span class="qc qc-VALID">ยืนยันแล้ว</span>{% else %}<span class="qc qc-RETRY">ยังไม่ยืนยัน</span>{% endif %}</td>
+        <td>{% if c.active %}<span class="qc" style="background:var(--ink);color:var(--plate)">ใช้งานอยู่</span>{% endif %}</td>
         <td><div class="row">
-          {% if not c.active %}<form class="inline" method="post" action="/calibrations/{{ c.id }}/activate"><button class="btn sm">ใช้กราฟนี้</button></form>{% endif %}
-          <form class="inline" method="post" action="/calibrations/{{ c.id }}/verify"><button class="btn sm">{{ 'ยกเลิกยืนยัน' if c.verified else 'ยืนยัน' }}</button></form>
-          <form class="inline" method="post" action="/calibrations/{{ c.id }}/delete" onsubmit="return confirm('ลบกราฟนี้?')"><button class="btn sm danger">ลบ</button></form>
+          {% if not c.active %}<form class="inline" method="post" action="/calibrations/{{ c.id }}/activate"><button class="btn sm">ใช้ค่านี้</button></form>{% endif %}
+          <form class="inline" method="post" action="/calibrations/{{ c.id }}/delete" onsubmit="return confirm('ลบค่าสอบเทียบนี้?')"><button class="btn sm danger">ลบ</button></form>
         </div></td>
       </tr>
     {% endfor %}
     </tbody>
   </table></div>
-  {% else %}<p class="empty">ยังไม่มีกราฟสอบเทียบ — ระหว่างนี้ระบบจะเก็บและแสดงเฉพาะค่า ΔA*</p>{% endif %}
+  {% else %}<p class="empty">ยังไม่มีค่าสอบเทียบ ระหว่างนี้ระบบจะเก็บและแสดงเฉพาะค่า A</p>{% endif %}
 </div>
 {% endblock %}
 {% block scripts %}
@@ -70,21 +63,21 @@ async function fit() {
   if (!text.trim()) { out.innerHTML = '<p class="muted">กรอกจุดมาตรฐานเพื่อดูเส้นตรง</p>'; chart && chart.destroy(); chart = null; return; }
   const res = await fetch("/api/calibrations/fit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ points: text }) });
   const d = await res.json();
-  if (!res.ok) { out.innerHTML = `<p class="flash err">${d.detail}</p>`; return; }
+  if (!res.ok) { out.innerHTML = `<p class="flash err"></p>`; out.firstChild.textContent = d.detail; return; }
   const f = (v, n) => v == null ? "–" : v.toFixed(n);
-  out.innerHTML = `<p class="mono">ΔA* = ${f(d.m, 5)}·C ${d.b >= 0 ? "+" : "−"} ${f(Math.abs(d.b), 4)}</p>
-    <p>R² = <b>${f(d.r2, 4)}</b> · n = ${d.n} · ช่วง ${f(d.x_min, 1)}–${f(d.x_max, 1)} µg/L · LOD ${f(d.lod, 2)} · LOQ ${f(d.loq, 2)} µg/L</p>
+  out.innerHTML = `<p class="mono">A = ${f(d.k, 5)}·C</p>
+    <p>R² = <b>${f(d.r2, 4)}</b> · n = ${d.n} · ช่วง ${f(d.x_min, 1)}–${f(d.x_max, 1)} µg P/L · LOD ${f(d.lod, 2)} · LOQ ${f(d.loq, 2)} µg P/L</p>
     ${d.r2 < 0.99 ? '<p class="flash err">R² ต่ำกว่า 0.99 ควรตรวจสอบจุดมาตรฐาน</p>' : ""}`;
   const pts = d.points.map(([x, y]) => ({ x, y }));
-  const line = [{ x: d.x_min, y: d.m * d.x_min + d.b }, { x: d.x_max, y: d.m * d.x_max + d.b }];
+  const line = [{ x: 0, y: 0 }, { x: d.x_max, y: d.k * d.x_max }];
   chart && chart.destroy();
   chart = new Chart(document.getElementById("fit-chart"), {
     type: "scatter",
     data: { datasets: [
       { label: "จุดมาตรฐาน", data: pts, backgroundColor: AE.css("--sky"), pointRadius: 6 },
-      { label: "เส้นตรง", data: line, type: "line", borderColor: AE.css("--red"), pointRadius: 0, borderWidth: 2 }] },
+      { label: "A = k·C", data: line, type: "line", borderColor: AE.css("--red"), pointRadius: 0, borderWidth: 2 }] },
     options: { maintainAspectRatio: false, plugins: { legend: { display: false } },
-      scales: { x: { title: { display: true, text: "ความเข้มข้น (µg/L)" } }, y: { title: { display: true, text: "ΔA*" } } } },
+      scales: { x: { min: 0, title: { display: true, text: "ฟอสเฟต (µg P/L)" } }, y: { title: { display: true, text: "A" } } } },
   });
 }
 document.getElementById("points").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(fit, 300); });

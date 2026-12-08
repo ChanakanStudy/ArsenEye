@@ -1,4 +1,4 @@
-"""ตรรกะที่ใช้ร่วมกันระหว่างหน้าเว็บ, API และการนำเข้า CSV"""
+"""ตรรกะที่ใช้ร่วมกันระหว่างหน้าเว็บ, API และการส่งออก CSV"""
 from __future__ import annotations
 
 from datetime import datetime
@@ -7,16 +7,16 @@ from typing import Dict, List, Optional, Tuple
 from sqlmodel import Session, select
 
 from . import chem
-from .models import Calibration, Run, Sample, Site
+from .models import Calibration, Run, Sample
 
 
 class ValidationError(ValueError):
     pass
 
 
-def active_calibration(session: Session, kind: str = "total") -> Optional[Calibration]:
+def active_calibration(session: Session) -> Optional[Calibration]:
     return session.exec(
-        select(Calibration).where(Calibration.kind == kind, Calibration.active == True)  # noqa: E712
+        select(Calibration).where(Calibration.active == True)  # noqa: E712
         .order_by(Calibration.calibrated_at.desc())
     ).first()
 
@@ -24,96 +24,61 @@ def active_calibration(session: Session, kind: str = "total") -> Optional[Calibr
 def _cal_like(cal: Optional[Calibration]) -> Optional[chem.CalibrationLike]:
     if cal is None:
         return None
-    return chem.CalibrationLike(m=cal.m, b=cal.b, range_min=cal.range_min, range_max=cal.range_max,
-                                verified=cal.verified, loq=cal.loq)
+    return chem.CalibrationLike(k=cal.k, lod=cal.lod, range_max=cal.range_max)
 
 
 def finalize_run(session: Session, run: Run, calibration: Optional[Calibration] = None) -> Run:
-    """คำนวณ A* (ถ้ามีค่าพิกเซล), ΔA* และแปลผลตามกราฟสอบเทียบที่ใช้งานอยู่"""
+    """คำนวณ A จากค่าแสง แล้วแปลงเป็นฟอสเฟตและค่าเทียบ As ด้วยค่า k ที่ใช้งานอยู่"""
     if run.qc_status not in chem.QC_STATUSES:
         raise ValidationError(f"สถานะ QC ต้องเป็น {', '.join(chem.QC_STATUSES)}")
 
-    for ch in ("u", "o", "r"):
-        if getattr(run, f"a_{ch}") is None:
-            pb, ps = getattr(run, f"p_blank_{ch}"), getattr(run, f"p_sample_{ch}")
-            pd = getattr(run, f"p_dark_{ch}") or 0.0
-            if pb is not None and ps is not None:
-                try:
-                    setattr(run, f"a_{ch}", round(chem.a_star(pb, ps, pd), 5))
-                except chem.ChemError as e:
-                    if run.qc_status == "VALID":
-                        raise ValidationError(f"ช่อง {ch.upper()}: {e}") from e
-                    # RETRY/INVALID ยังบันทึกได้ แม้คำนวณ A* ไม่ได้
+    run.a = None
+    if run.i0 is not None and run.i is not None:
+        try:
+            run.a = round(chem.absorbance(run.i0, run.i, run.i_dark or 0.0), 5)
+        except chem.ChemError as e:
+            if run.qc_status == "VALID":
+                raise ValidationError(str(e)) from e
+            # RETRY/INVALID ยังบันทึกได้ แม้คำนวณ A ไม่ได้
+    elif run.qc_status == "VALID":
+        raise ValidationError("กรอกค่าแสงของ Blank (I0) และของตัวอย่าง (I)")
 
-    if None not in (run.a_u, run.a_o, run.a_r):
-        d = chem.deltas(run.a_u, run.a_o, run.a_r)
-        run.d_total, run.d_as5, run.d_as3 = round(d.total, 5), round(d.as5, 5), round(d.as3, 5)
-    else:
-        run.d_total = run.d_as5 = run.d_as3 = None
-
-    cal = calibration if calibration is not None else active_calibration(session, "total")
-    res = chem.interpret(run.d_total, run.qc_status, _cal_like(cal))
+    cal = calibration if calibration is not None else active_calibration(session)
+    res = chem.interpret(run.a, run.qc_status, _cal_like(cal))
     run.calibration_id = cal.id if cal else None
-    run.conc_estimate = round(res.estimate, 3) if res.estimate is not None else None
-    run.conc_shown = res.show_number
-    run.level = res.level
-    run.level_label = res.label
-    run.level_reason = res.reason
+    run.p_ug_l = round(res.p, 3) if res.p is not None else None
+    run.as_eq_ug_l = round(res.as_eq, 3) if res.as_eq is not None else None
+    run.result = res.state
+    run.result_note = res.note
     return run
 
 
-def species_estimates(session: Session, run: Run) -> Dict[str, chem.Interpretation]:
-    """ค่าประมาณ As(V) / As(III) (ถ้ามีกราฟสอบเทียบของชนิดนั้น) — แสดงในหน้ารายละเอียดเท่านั้น"""
-    out = {}
-    for kind, delta in (("as5", run.d_as5), ("as3", run.d_as3)):
-        cal = active_calibration(session, kind)
-        if cal is not None:
-            out[kind] = chem.interpret(delta, run.qc_status, _cal_like(cal))
-    return out
-
-
 def recompute_all(session: Session) -> int:
-    cal = active_calibration(session, "total")
+    cal = active_calibration(session)
     runs = session.exec(select(Run)).all()
     for run in runs:
-        finalize_run(session, run, cal)
+        try:
+            finalize_run(session, run, cal)
+        except ValidationError:
+            continue
         session.add(run)
     session.commit()
     return len(runs)
 
 
-def get_or_create_sample(session: Session, code: str, site: Optional[Site] = None,
-                         collected_at: Optional[datetime] = None) -> Sample:
-    code = code.strip()
-    if not code:
-        raise ValidationError("ต้องระบุรหัสตัวอย่าง")
-    sample = session.exec(select(Sample).where(Sample.code == code)).first()
-    if sample is None:
-        sample = Sample(code=code, site_id=site.id if site else None, collected_at=collected_at)
-        session.add(sample)
-        session.flush()
-    return sample
-
-
-def latest_runs_by_site(session: Session) -> Dict[int, Run]:
-    """ผลการวัดล่าสุดที่ VALID ของแต่ละแหล่งน้ำ (ใช้กำหนดสีความเสี่ยงบนแผนที่)"""
-    rows = session.exec(
-        select(Run, Sample).join(Sample, Run.sample_id == Sample.id)
-        .where(Run.qc_status == "VALID").order_by(Run.measured_at)
-    ).all()
-    latest: Dict[int, Run] = {}
-    for run, sample in rows:
-        if sample.site_id is not None:
-            latest[sample.site_id] = run
-    return latest
+def last_runs(session: Session) -> Tuple[Dict[int, Run], Dict[int, int]]:
+    """รอบล่าสุดและจำนวนรอบของแต่ละตัวอย่าง"""
+    last: Dict[int, Run] = {}
+    n: Dict[int, int] = {}
+    for r in session.exec(select(Run).order_by(Run.measured_at, Run.id)).all():
+        last[r.sample_id] = r
+        n[r.sample_id] = n.get(r.sample_id, 0) + 1
+    return last, n
 
 
 def samples_needing_retry(session: Session) -> List[Sample]:
     """ตัวอย่างที่ผลล่าสุดเป็น RETRY/INVALID"""
-    rows = session.exec(select(Run).order_by(Run.measured_at)).all()
-    last: Dict[int, Run] = {}
-    for r in rows:
-        last[r.sample_id] = r
+    last, _ = last_runs(session)
     ids = [sid for sid, r in last.items() if r.qc_status != "VALID"]
     if not ids:
         return []
@@ -159,7 +124,7 @@ def parse_dt(v) -> Optional[datetime]:
 
 
 def parse_points(text: str) -> List[Tuple[float, float]]:
-    """แปลงข้อความ "ความเข้มข้น, ΔA*" ทีละบรรทัดเป็นรายการจุด"""
+    """แปลงข้อความ "ความเข้มข้น, A" ทีละบรรทัดเป็นรายการจุด"""
     pts: List[Tuple[float, float]] = []
     for i, line in enumerate(text.splitlines(), start=1):
         line = line.strip()
@@ -169,7 +134,6 @@ def parse_points(text: str) -> List[Tuple[float, float]]:
         if len(parts) == 1 and " " in line:
             parts = line.split()
         if len(parts) != 2:
-            raise ValidationError(f"บรรทัด {i}: ต้องมี 2 ค่า คือ ความเข้มข้น, ΔA*")
-        x, y = parse_float(parts[0]), parse_float(parts[1])
-        pts.append((x, y))
+            raise ValidationError(f"บรรทัด {i}: ต้องมี 2 ค่า คือ ความเข้มข้น, A")
+        pts.append((parse_float(parts[0]), parse_float(parts[1])))
     return pts

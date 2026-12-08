@@ -1,28 +1,29 @@
 {% extends "base.html" %}
-{% from "_macros.html" import level_badge, qc_badge, conc, anomaly_mark, icon %}
+{% from "_macros.html" import qc_badge, p_val, as_val, equiv_note, icon %}
 {% block title %}ผลการวัด{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>ผลการวัดทั้งหมด</h1><p class="muted">แสดงสูงสุด 500 รอบล่าสุด · ธงเหลือง = ข้อมูลที่ควรตรวจสอบ</p></div>
-  <div class="row"><a class="btn" href="/runs/new">{{ icon('plus') }}กรอกผลเอง</a><a class="btn primary" href="/measure/image">{{ icon('camera') }}วิเคราะห์ภาพ U/O/R</a></div></div>
+<div class="page-head"><div><h1>ผลการวัดทั้งหมด</h1><p class="muted">แสดงสูงสุด 500 รอบล่าสุด</p></div>
+  <div class="row"><a class="btn primary" href="/runs/new">{{ icon('plus') }}บันทึกผลการวัด</a></div></div>
 <div class="card">
   <form class="row-end" method="get" onchange="this.requestSubmit()" style="margin-bottom:14px">
     <div class="field"><label>สถานะ QC</label><select name="qc"><option value="">ทั้งหมด</option>{% for s in ['VALID','RETRY','INVALID'] %}<option {{ 'selected' if qc == s }}>{{ s }}</option>{% endfor %}</select></div>
-    <div class="field"><label>ผลคัดกรอง</label><select name="level"><option value="">ทั้งหมด</option>{% for k, v in LEVEL_LABELS.items() %}<option value="{{ k }}" {{ 'selected' if level == k }}>{{ v }}</option>{% endfor %}</select></div>
     <button class="btn">กรอง</button>
   </form>
   {% if runs %}
   <div class="table-wrap"><table>
-    <thead><tr><th>#</th><th>ตัวอย่าง</th><th>แหล่งน้ำ</th><th>วัดเมื่อ</th><th>ที่มา</th><th class="num">ΔA*<sub>รวม</sub></th><th>QC</th><th>ผลคัดกรอง</th><th class="num">ความเข้มข้น</th></tr></thead>
+    <thead><tr><th>#</th><th>ตัวอย่าง</th><th>วัดเมื่อ</th><th class="num">I<sub>dark</sub></th><th class="num">I<sub>0</sub></th><th class="num">I</th><th class="num">A</th><th>QC</th><th class="num">ฟอสเฟต</th><th class="num">ค่าเทียบ As</th></tr></thead>
     <tbody>
     {% for r in runs %}{% set s = samples.get(r.sample_id) %}
-      <tr><td><a href="/runs/{{ r.id }}">{{ r.id }}</a> {{ anomaly_mark(r) }}</td>
+      <tr><td><a href="/runs/{{ r.id }}">{{ r.id }}</a></td>
       <td><a href="/samples/{{ r.sample_id }}">{{ s.code if s else '?' }}</a></td>
-      <td class="small">{{ sites[s.site_id].name if s and s.site_id and sites.get(s.site_id) else '–' }}</td>
-      <td class="small nowrap">{{ r.measured_at|thdate }}</td><td><span class="tag">{{ {'manual':'กรอกเอง','csv':'CSV','image':'ภาพ','api':'บอร์ด/API'}.get(r.source, r.source) }}</span></td>
-      <td class="num">{{ r.d_total|num(4) }}</td><td>{{ qc_badge(r.qc_status) }}</td><td>{{ level_badge(r) }}</td><td class="num">{{ conc(r) }}</td></tr>
+      <td class="small nowrap">{{ r.measured_at|thdate }}</td>
+      <td class="num">{{ r.i_dark|num(1) }}</td><td class="num">{{ r.i0|num(1) }}</td><td class="num">{{ r.i|num(1) }}</td>
+      <td class="num">{{ r.a|num(4) }}</td><td>{{ qc_badge(r.qc_status) }}</td>
+      <td class="num">{{ p_val(r) }}</td><td class="num">{{ as_val(r) }}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
+  {{ equiv_note() }}
   {% else %}<p class="empty">ไม่พบผลการวัด</p>{% endif %}
 </div>
 {% endblock %}

@@ -426,7 +426,7 @@
   }
 
   /** เทียบค่าตอนนี้กับจุดเริ่มต้นของการทดลองครั้งนั้น
-   *  delta = ตอนนี้ − เริ่ม, pct = ตอนนี้ ÷ เริ่ม × 100, absorb = log10(เริ่ม ÷ ตอนนี้) (แบบเดียวกับ A*) */
+   *  delta = ตอนนี้ − เริ่ม, pct = ตอนนี้ ÷ เริ่ม × 100, absorb = log10(เริ่ม ÷ ตอนนี้)  (แบบเดียวกับค่า A) */
   function relativeTo(start, now) {
     if (!Number.isFinite(start) || !Number.isFinite(now)) return null;
     const delta = now - start;

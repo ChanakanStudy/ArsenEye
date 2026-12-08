@@ -1,34 +1,32 @@
 {% extends "base.html" %}
-{% from "_macros.html" import level_badge, qc_badge, conc, anomaly_mark %}
+{% from "_macros.html" import qc_badge, p_val, as_val, equiv_note %}
 {% block title %}ตัวอย่างน้ำ{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>ตัวอย่างน้ำ</h1><p class="muted">{{ samples|length }} ตัวอย่าง</p></div>
   <a class="btn primary" href="/samples/new">+ เพิ่มตัวอย่างน้ำ</a></div>
 <div class="card">
-  <form class="row-end" method="get" onchange="this.requestSubmit()" style="margin-bottom:14px">
+  <form class="row-end" method="get" style="margin-bottom:14px">
     <div class="field" style="flex:1 1 220px"><label>ค้นหา</label><input type="search" name="q" value="{{ q }}" placeholder="รหัส หมายเหตุ หรือผู้เก็บ"></div>
-    <div class="field" style="flex:1 1 220px"><label>แหล่งน้ำ</label><select name="site_id"><option value="">ทั้งหมด</option>
-      {% for s in sites.values() %}<option value="{{ s.id }}" {{ 'selected' if site_id == s.id|string }}>{{ s.name }}</option>{% endfor %}</select></div>
-    <button class="btn">กรอง</button>
+    <button class="btn">ค้นหา</button>
   </form>
   {% if samples %}
   <div class="table-wrap"><table>
-    <thead><tr><th>รหัส</th><th>แหล่งน้ำ</th><th>เก็บเมื่อ</th><th class="num">รอบวัด</th><th>QC ล่าสุด</th><th>ผลคัดกรอง</th><th class="num">ความเข้มข้น</th><th></th></tr></thead>
+    <thead><tr><th>รหัส</th><th>ผู้เก็บ</th><th class="num">รอบวัด</th><th>QC ล่าสุด</th><th class="num">ฟอสเฟตล่าสุด</th><th class="num">ค่าเทียบ As</th><th></th></tr></thead>
     <tbody>
     {% for s in samples %}{% set r = last.get(s.id) %}
       <tr>
-        <td><a href="/samples/{{ s.id }}">{{ s.code }}</a> {% if r %}{{ anomaly_mark(r) }}{% endif %}</td>
-        <td class="small">{% if s.site_id and sites.get(s.site_id) %}<a href="/sites/{{ s.site_id }}">{{ sites[s.site_id].name }}</a>{% else %}<span class="muted">ไม่ระบุ</span>{% endif %}</td>
-        <td class="small nowrap">{{ s.collected_at|thdate }}</td>
+        <td><a href="/samples/{{ s.id }}">{{ s.code }}</a></td>
+        <td class="small">{{ s.collector or '–' }}</td>
         <td class="num">{{ n.get(s.id, 0) }}</td>
         <td>{% if r %}{{ qc_badge(r.qc_status) }}{% else %}–{% endif %}</td>
-        <td>{{ level_badge(r) }}</td>
-        <td class="num">{% if r %}{{ conc(r) }}{% else %}–{% endif %}</td>
-        <td><a class="btn sm" href="/measure/image?sample_id={{ s.id }}">วัด</a></td>
+        <td class="num">{{ p_val(r) }}</td>
+        <td class="num">{{ as_val(r) }}</td>
+        <td><a class="btn sm" href="/runs/new?sample_id={{ s.id }}">วัด</a></td>
       </tr>
     {% endfor %}
     </tbody>
   </table></div>
+  {{ equiv_note() }}
   {% else %}<p class="empty">ไม่พบตัวอย่าง</p>{% endif %}
 </div>
 {% endblock %}

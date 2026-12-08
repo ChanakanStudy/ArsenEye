@@ -2,39 +2,38 @@
 {% block title %}เกี่ยวกับระบบ{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>เกี่ยวกับ ArsenEye</h1>
-  <p class="muted">ระบบตรวจวิเคราะห์สารหนูอนินทรีย์ในแหล่งน้ำด้วยปฏิกิริยา Arsenomolybdenum Blue และเทคนิค Multi-Channel Differential Colorimetry ภายใต้การควบคุมของ GoGo Board</p></div></div>
+  <p class="muted">วัดฟอสเฟตในน้ำด้วยปฏิกิริยา molybdenum blue ช่องเดียว อ่านความเข้มแสงจากเซนเซอร์ของ GoGo Board 7 แล้วแปลงเป็นค่าเทียบเท่าสารหนู</p></div></div>
 <div class="grid g2">
   <div class="card">
-    <h2>หน้าที่ของเว็บแอป</h2>
-    <p>เว็บแอปทำหน้าที่<b>จัดเก็บและแสดงข้อมูล</b> ได้แก่ รหัสตัวอย่าง เวลา อุณหภูมิ ดัชนีภาพ และสถานะ QC เพื่อดูแนวโน้มและเปรียบเทียบระหว่างแหล่งน้ำ</p>
-    <p>เว็บแอป<b>ไม่ได้มาแทน</b>การสอบเทียบ การตัดสินผลของ GoGo Board หรือการยืนยันทางห้องปฏิบัติการ</p>
+    <h2>วิธีวัด</h2>
+    <ol class="small" style="padding-left:18px">
+      <li>ปิดไฟในกล่อง อ่านค่าแสง <b>I<sub>dark</sub></b></li>
+      <li>เปิดไฟ ใส่ Blank อ่านค่าแสง <b>I<sub>0</sub></b></li>
+      <li>ใส่ตัวอย่างที่ทำปฏิกิริยา molybdenum blue แล้ว อ่านค่าแสง <b>I</b></li>
+      <li>คำนวณ A แล้วแปลงเป็นฟอสเฟตด้วยค่า k จากสารละลายมาตรฐาน</li>
+    </ol>
+    <h3 style="margin-top:16px">หน้าที่ของเว็บแอป</h3>
+    <p>เชื่อม GoGo Board ผ่าน WebHID เพื่ออ่านค่าแสงและคุมไฟ LED ตรวจว่าเซนเซอร์ให้ค่านิ่งและเป็นเส้นตรง หาค่า k พร้อม R², LOD, LOQ และเก็บผลการวัดทุกรอบ ส่งออกเป็น CSV ได้</p>
     <h3 style="margin-top:16px">ลำดับการทำงานของบอร์ด (State Machine)</h3>
     <p class="mono small">WAIT → PRECHECK → REACTION → BASELINE → CAPTURE → CALCULATE → REPORT/RETRY</p>
-    <h3 style="margin-top:16px">สามช่องตรวจวัด</h3>
-    <dl class="kv small">
-      <dt>U — Untreated</dt><dd>ไม่ผ่านการเปลี่ยนรูป ตอบสนองต่อ As(V) และฟอสเฟต</dd>
-      <dt>O — Oxidized</dt><dd>ออกซิไดซ์ As(III) → As(V) ตอบสนองต่อสารหนูอนินทรีย์ทั้งสองรูปแบบ</dd>
-      <dt>R — Reduced</dt><dd>รีดิวซ์ As(V) → As(III) สัญญาณที่เหลือใช้อ้างอิงสารรบกวน (ฟอสเฟต)</dd>
-    </dl>
   </div>
   <div class="card">
     <h2>สูตรที่ใช้</h2>
     <dl class="kv">
-      <dt>ดัชนีภาพ</dt><dd class="mono">A* = log₁₀[(P<sub>blank</sub> − P<sub>dark</sub>)/(P<sub>sample</sub> − P<sub>dark</sub>)]</dd>
-      <dt>สารหนูรวม</dt><dd class="mono">ΔA*<sub>รวม</sub> = A*<sub>O</sub> − A*<sub>R</sub></dd>
-      <dt>As(V)</dt><dd class="mono">ΔA*<sub>As(V)</sub> = A*<sub>U</sub> − A*<sub>R</sub></dd>
-      <dt>As(III)</dt><dd class="mono">ΔA*<sub>As(III)</sub> = A*<sub>O</sub> − A*<sub>U</sub></dd>
-      <dt>ความเข้มข้น</dt><dd class="mono">C = (ΔA* − b)/m</dd>
-      <dt>LOD / LOQ</dt><dd class="mono">3.3·s(y/x)/m , 10·s(y/x)/m</dd>
+      <dt>ค่าการดูดกลืนแสง</dt><dd class="mono">A = log₁₀[(I<sub>0</sub> − I<sub>dark</sub>)/(I − I<sub>dark</sub>)]</dd>
+      <dt>ค่าสอบเทียบ</dt><dd class="mono">k = A/C จากจุดมาตรฐาน (เส้น A = k·C)</dd>
+      <dt>ฟอสเฟต</dt><dd class="mono">P = A/k (µg P/L)</dd>
+      <dt>ค่าเทียบ As</dt><dd class="mono">As = P × 74.92/30.97 (µg/L)</dd>
+      <dt>LOD / LOQ</dt><dd class="mono">3.3·s/k , 10·s/k</dd>
     </dl>
-    <p class="small muted" style="margin-top:8px">A* เป็นดัชนีแสงเชิงภาพ ไม่ใช่ค่า Absorbance มาตรฐาน</p>
-    <h3 style="margin-top:16px">เงื่อนไขการแสดงตัวเลข µg/L</h3>
-    <ol class="small" style="padding-left:18px">
-      <li>สถานะ QC จาก GoGo Board = <b>VALID</b></li>
-      <li>มีกราฟสอบเทียบที่ใช้งานอยู่และ<b>ยืนยันแล้ว</b>โดยห้องปฏิบัติการ</li>
-      <li>ค่าที่คำนวณได้อยู่<b>ในช่วงของกราฟสอบเทียบ</b> และไม่ต่ำกว่า LOQ</li>
-    </ol>
-    <p class="small">ถ้าไม่ครบ ระบบจะแสดงเพียงระดับคัดกรอง: <span class="lvl lvl-low"><span class="lvl-segs" aria-hidden="true"><i></i><i></i><i></i></span>ต่ำ</span> &lt; {{ NEAR|int }} · <span class="lvl lvl-near"><span class="lvl-segs" aria-hidden="true"><i></i><i></i><i></i></span>ใกล้เกณฑ์</span> {{ NEAR|int }}–{{ LIMIT|int }} · <span class="lvl lvl-high"><span class="lvl-segs" aria-hidden="true"><i></i><i></i><i></i></span>เกินเกณฑ์</span> ≥ {{ LIMIT|int }} µg/L · หรือ <span class="lvl lvl-unknown"><span class="lvl-segs" aria-hidden="true"><i></i><i></i><i></i></span>สรุปไม่ได้</span></p>
+    <p class="small muted" style="margin-top:8px">74.92 และ 30.97 คือมวลอะตอมของสารหนูและฟอสฟอรัส สารหนู(V) ทำปฏิกิริยา molybdenum blue แบบเดียวกับฟอสเฟต ค่าเทียบ As จึงบอกว่าถ้าสัญญาณเท่านี้มาจากสารหนู จะมีสารหนูกี่ µg/L</p>
+    <h3 style="margin-top:16px">การแสดงผล</h3>
+    <ul class="small" style="padding-left:18px">
+      <li>คำนวณ P และค่าเทียบ As เฉพาะรอบที่ QC = <b>VALID</b> และมีค่าสอบเทียบที่ใช้งานอยู่</li>
+      <li>ถ้า P ต่ำกว่า LOD ระบบแสดงว่า <b>"{{ BELOW_LOD_TEXT }}"</b> แทนตัวเลข</li>
+      <li>ถ้า P สูงกว่าจุดมาตรฐานสูงสุด ระบบแสดงตัวเลขพร้อมหมายเหตุว่าอาจคลาดเคลื่อน</li>
+    </ul>
+    <p class="screening-note"><span><b>{{ EQUIV_NOTE }}</b> โครงงานนี้ไม่ได้ใช้สารหนูจริง ตัวเลขใช้ทดสอบวิธีวัดเท่านั้น ห้ามใช้ตัดสินความปลอดภัยของน้ำ</span></p>
   </div>
 </div>
 <div class="card" style="margin-top:16px">

@@ -159,16 +159,6 @@ tbody th { text-align: left; font-weight: 500; border-bottom: 1px solid var(--ru
 .kv dt { color: var(--ink-2); }
 .kv dd { margin: 0; }
 
-/* ป้ายระดับ: ไม้วัดย่อ 3 ช่อง (ต่ำ / ใกล้เกณฑ์ / เกินเกณฑ์) */
-.lvl { display: inline-flex; align-items: center; gap: 8px; font-size: .98rem; font-weight: 500; }
-.lvl-segs { display: inline-grid; grid-template-columns: repeat(3, 12px); gap: 2px; flex: none; }
-.lvl-segs i { height: 16px; border: 1.5px solid var(--rule-2); border-radius: 1px; }
-.lvl-low .lvl-segs i:nth-child(1) { background: var(--green); border-color: var(--green); }
-.lvl-near .lvl-segs i:nth-child(2) { background: var(--yellow); border-color: var(--yellow); }
-.lvl-high .lvl-segs i:nth-child(3) { background: var(--red); border-color: var(--red); }
-.lvl-unknown .lvl-segs i { border-style: dashed; border-color: var(--unknown); }
-.lvl-unknown { color: var(--ink-2); font-weight: 500; }
-.lvl-text small { font-weight: 400; color: var(--ink-2); }
 
 /* แผ่น QC */
 .qc { display: inline-block; font-family: var(--num); font-weight: 500; font-size: .86rem; padding: 2px 8px; border-radius: var(--r); border: 1.5px solid var(--ink); line-height: 1.4; }
@@ -176,83 +166,15 @@ tbody th { text-align: left; font-weight: 500; border-bottom: 1px solid var(--ru
 .qc-RETRY { background: var(--yellow); color: var(--yellow-ink); border-color: var(--yellow); }
 .qc-INVALID { background: var(--red); color: var(--red-ink); border-color: var(--red); }
 .tag { display: inline-block; padding: 0 8px; border-radius: var(--r); border: 1px solid var(--rule-2); color: var(--ink-2); font-size: .84rem; background: var(--plate-2); }
-.flag { display: inline-flex; vertical-align: -3px; color: var(--ink); }
-.flag svg { width: 16px; height: 16px; fill: var(--yellow); }
 
-/* ------------------------------------------------------------------ ไม้วัด (ลายเซ็นของระบบ) */
-.gauge { position: relative; --pos: 0%; padding-top: 28px; min-width: 240px; }
-.gauge-scale { position: relative; height: 30px; border-top: 2px solid var(--ink);
   background:
     linear-gradient(90deg, var(--ink) 2px, transparent 2px) 0 0 / 25% 100% repeat-x,
     linear-gradient(90deg, var(--ink) 1.5px, transparent 1.5px) 0 0 / 5% 55% repeat-x,
     linear-gradient(90deg, var(--ink) 1px, transparent 1px) 0 0 / 2.5% 30% repeat-x,
     var(--plate); }
-.gauge-scale::after { content: ""; position: absolute; right: 0; top: 0; height: 100%; width: 2px; background: var(--ink); }
-.gauge-zones { position: relative; height: 10px; display: grid; grid-template-columns: 25% 25% 50%; }
-.gauge-zones i:nth-child(1) { background: var(--green); }
-.gauge-zones i:nth-child(2) { background: repeating-linear-gradient(-45deg, var(--yellow) 0 5px, var(--hatch) 5px 7px); }
-.gauge-zones i { opacity: .22; transition: opacity .2s; }
-.gauge.lv-low .gauge-zones i:nth-child(1), .gauge.lv-near .gauge-zones i:nth-child(2), .gauge.lv-high .gauge-zones i:nth-child(3) { opacity: 1; }
-.gauge-zones i:nth-child(3) { background: var(--red); }
-.gauge-labels { position: relative; height: 22px; font-family: var(--num); font-size: .95rem; font-weight: 500; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.gauge-labels span { position: absolute; transform: translateX(-50%); top: 2px; }
-.gauge-labels span:first-child { transform: none; }
-.gauge-labels span:last-child { transform: translateX(-100%); }
-.gauge-labels span.mark { color: var(--ink); }
-.gauge-ptr { position: absolute; top: 0; left: var(--pos); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; pointer-events: none; }
-.gauge-ptr b { font-family: var(--num); font-size: 1.12rem; line-height: 1; padding: 4px 8px; background: var(--ptr, var(--ink)); color: var(--ptr-ink, var(--plate)); border-radius: var(--r); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.gauge-ptr::after { content: ""; width: 0; height: 0; border: 6px solid transparent; border-top: 7px solid var(--ptr, var(--ink)); border-bottom: 0; }
-.gauge.lv-high { --ptr: var(--red); --ptr-ink: var(--red-ink); --zone: var(--red); }
-.gauge.lv-near { --ptr: var(--yellow); --ptr-ink: var(--yellow-ink); --zone: var(--yellow); }
-.gauge.lv-low { --ptr: var(--green); --ptr-ink: var(--green-ink); --zone: var(--green); }
-.gauge-ptr.edge-l { transform: translateX(-6px); align-items: flex-start; }
-.gauge-ptr.edge-r { transform: translateX(calc(-100% + 6px)); align-items: flex-end; }
 /* เมื่อไม่อนุญาตให้แสดงตัวเลข: ไฮไลต์ทั้งช่วงแทนเข็ม */
-.gauge-zone-hl { position: absolute; top: 25px; height: 46px; border: 2px dashed var(--zone, var(--sky)); border-radius: var(--r); background: color-mix(in srgb, var(--zone, var(--sky)) 10%, transparent); }
-.gauge-hidden { margin-top: 8px; font-size: .92rem; color: var(--ink-2); display: flex; gap: 6px; align-items: baseline; }
-.gauge-hidden b { color: var(--ink); font-weight: 600; }
-.gauge.is-unknown .gauge-zones i { opacity: .25; }
-.gauge.is-unknown .gauge-scale { opacity: .55; }
-.gauge.compact { padding-top: 24px; min-width: 200px; }
-.gauge.compact .gauge-scale { height: 16px; }
-.gauge.compact .gauge-zones { height: 5px; }
-.gauge.compact .gauge-zone-hl { top: 21px; height: 26px; }
-.gauge.compact .gauge-labels { font-size: .85rem; height: 20px; }
-.gauge-caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-top: 8px; font-size: .92rem; }
 
-/* ไม้วัด A* ของสามช่อง (กลไก U/O/R) */
-.mech svg { width: 100%; height: auto; display: block; overflow: visible; }
-.mech .axis { stroke: var(--ink); }
-.mech .tick { stroke: var(--ink); }
-.mech .tick-label { fill: var(--ink-2); font: 600 14px var(--num); }
-.mech .pin-line { stroke-width: 2; }
-.mech .pin-u { stroke: var(--sky); fill: var(--sky); }
-.mech .pin-o { stroke: var(--ink); fill: var(--ink); }
-.mech .pin-r { stroke: var(--unknown); fill: var(--unknown); }
-.mech .pin-label { font: 600 15px var(--num); fill: var(--plate); }
-.mech .pin-value { font: 600 14px var(--num); fill: var(--ink); }
-.mech .bracket { stroke: var(--ink); stroke-width: 1.5; fill: none; }
-.mech .bracket-total { stroke: var(--red); stroke-width: 2.5; }
-.mech .bracket-label { font: 600 14px var(--num); fill: var(--ink); }
-.mech .bracket-total-label { fill: var(--red); }
 
-/* ตัวเลขผลใหญ่ */
-.big-result { font-family: var(--num); font-size: 3.3rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
-.big-result small { font-family: var(--ui); font-size: 1.1rem; font-weight: 500; color: var(--ink-2); margin-left: 4px; }
-.big-result.lv-high { color: var(--red); }
-.big-result.lv-low { color: var(--green); }
-.big-result.lv-near { text-decoration: underline; text-decoration-color: var(--yellow); text-decoration-thickness: 6px; text-underline-offset: 6px; text-decoration-skip-ink: none; }
-.verdict { font-size: 1.25rem; font-weight: 600; }
-.verdict .lvl { font-size: 1.15rem; }
-.verdict .lvl-segs { grid-template-columns: repeat(3, 14px); }
-.verdict .lvl-segs i { height: 22px; }
-.delta-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--rule); margin-top: 16px; }
-.delta-row > div { padding: 12px 16px 0 0; }
-.delta-row > div + div { padding-left: 16px; border-left: 1px solid var(--rule); }
-.delta-row .label { font-size: .92rem; color: var(--ink-2); }
-.delta-row .value { font-family: var(--num); font-size: 1.9rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-.delta-row .lead .value { color: var(--ink); }
-.delta-row .lead .label { color: var(--red); }
 
 /* ------------------------------------------------------------------ ฟอร์มและปุ่ม */
 form.inline { display: inline; }
@@ -297,33 +219,12 @@ legend { font-weight: 500; padding: 0 8px; font-size: .9rem; }
 .tabs button { background: none; border: 0; padding: 8px 12px; font: inherit; color: var(--ink-2); cursor: pointer; border-radius: var(--r) var(--r) 0 0; }
 .tabs button.on { background: var(--sky); color: var(--sky-ink); font-weight: 500; }
 
-/* แผนที่และกราฟ */
-.map { height: 380px; border: 1px solid var(--rule-2); border-radius: var(--r); background: var(--plate-2); z-index: 0; }
-.map.tall { height: 460px; }
+/* กราฟ */
 .chart-box { position: relative; height: 340px; }
 .chart-box.short { height: 260px; }
-.legend-keys { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: .9rem; color: var(--ink-2); margin-top: 12px; }
-.legend-keys span { display: inline-flex; align-items: center; gap: 8px; }
-.legend-keys i { width: 12px; height: 12px; border: 1.5px solid var(--ink); border-radius: 1px; background: var(--c); }
 .empty { padding: 28px 4px; color: var(--ink-2); }
 .empty h2 { color: var(--ink); }
-.site-sign { width: 20px; height: 20px; border: 2px solid #0b2a45; border-radius: var(--r); box-shadow: 0 1px 3px rgba(0,0,0,.35); }
-.leaflet-tile-pane { filter: grayscale(1) contrast(.9) brightness(1.06); }
-:root[data-theme="dark"] .leaflet-tile-pane { filter: grayscale(1) invert(1) brightness(.78) contrast(.9); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .leaflet-tile-pane { filter: grayscale(1) invert(1) brightness(.78) contrast(.9); } }
-.leaflet-container { font-family: var(--ui); background: var(--plate-2); }
-.leaflet-popup-content-wrapper, .leaflet-popup-tip { border-radius: var(--r); background: var(--plate); color: var(--ink); }
-.leaflet-bar a { background: var(--plate); color: var(--ink); border-color: var(--rule); }
 
-/* วิเคราะห์ภาพ */
-.shots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.shot { border: 1.5px dashed var(--rule-2); border-radius: var(--r); padding: 12px; text-align: center; background: var(--plate); }
-.shot.filled { border-style: solid; border-color: var(--sky); }
-.shot img { width: 100%; height: 110px; object-fit: cover; border-radius: 1px; background: var(--plate-2); display: block; margin-bottom: 8px; }
-.shot img:not([src]), .shot img[src=""] { visibility: hidden; }
-.roi-stage { position: relative; background: #000; border-radius: var(--r); overflow: hidden; }
-.roi-stage canvas { display: block; width: 100%; height: auto; cursor: crosshair; touch-action: none; }
-video { width: 100%; border-radius: var(--r); background: #000; }
 pre { background: var(--plate-2); padding: 12px; border-radius: var(--r); overflow-x: auto; border: 1px solid var(--rule); }
 
 /* ------------------------------------------------------------------ จอแคบ */
@@ -355,16 +256,11 @@ pre { background: var(--plate-2); padding: 12px; border-radius: var(--r); overfl
   body { background: #fff; }
 }
 td .lvl { white-space: nowrap; }
-.lvl-text { line-height: 1.25; }
 sub { font-size: .7em; vertical-align: -.22em; line-height: 0; margin-left: 1px; }
-.shot { position: relative; }
-.shot-empty { height: 110px; display: grid; place-content: center; color: var(--ink-3); background: var(--plate-2); border-radius: var(--r); margin-bottom: 8px; }
-.shot-empty .icon { width: 30px; height: 30px; }
-.shot.filled .shot-empty { display: none; }
-.shot img:not([src]), .shot img[src=""] { display: none; }
 .roi-key { font-family: var(--num); font-weight: 600; color: var(--c); }
 td.nowrap, .nowrap { white-space: nowrap; }
 .screening-note + .legend-line { margin-top: 4px; }
+.below { color: var(--ink-2); font-weight: 500; }
 .chart-box { height: 420px; }
 .chart-box.short { height: 280px; }
 /* สถานะ GoGo Board ในรางเมนู */

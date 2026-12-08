@@ -1,4 +1,7 @@
-"""ตารางในฐานข้อมูล (SQLite) ของ ArsenEye"""
+"""ตารางในฐานข้อมูล (SQLite) ของ ArsenEye
+
+วิธีปัจจุบัน: วัดฟอสเฟตด้วย molybdenum blue ช่องเดียว อ่านความเข้มแสงจากเซนเซอร์ของ GoGo Board 7
+"""
 from __future__ import annotations
 
 from datetime import datetime
@@ -11,101 +14,55 @@ def now() -> datetime:
     return datetime.now().replace(microsecond=0)
 
 
-class Site(SQLModel, table=True):
-    """แหล่งน้ำ / จุดเก็บตัวอย่าง"""
-    id: Optional[int] = Field(default=None, primary_key=True)
-    name: str = Field(index=True)
-    basin: str = ""                      # ลุ่มน้ำ เช่น แม่น้ำสาย แม่น้ำกก แม่น้ำรวก
-    district: str = ""                   # อำเภอ/จังหวัด
-    lat: Optional[float] = None
-    lng: Optional[float] = None
-    note: str = ""
-    is_demo: bool = False
-    created_at: datetime = Field(default_factory=now)
-
-
 class Sample(SQLModel, table=True):
     """ตัวอย่างน้ำหนึ่งขวด"""
     id: Optional[int] = Field(default=None, primary_key=True)
     code: str = Field(index=True, unique=True)
-    site_id: Optional[int] = Field(default=None, foreign_key="site.id", index=True)
-    collected_at: Optional[datetime] = None
     collector: str = ""
-    color: str = ""                      # ลักษณะสีของน้ำ
-    turbidity: str = ""                  # ความขุ่น
     note: str = ""
-    is_demo: bool = False
     created_at: datetime = Field(default_factory=now)
 
 
 class Calibration(SQLModel, table=True):
-    """กราฟสอบเทียบ ΔA* = m·C + b"""
+    """ค่าสอบเทียบ k = A/C จากสารละลายฟอสเฟตมาตรฐาน (เส้นตรงผ่านจุดกำเนิด A = k·C)"""
     id: Optional[int] = Field(default=None, primary_key=True)
     name: str
-    kind: str = "total"                  # total / as5 / as3
-    points: str = ""                     # "C,ΔA*" ทีละบรรทัด
-    m: float
-    b: float
+    points: str = ""                     # "C (µg P/L), A" ทีละบรรทัด
+    k: float                             # ความชัน (ต่อ µg P/L)
     r2: float
     range_min: float
     range_max: float
-    lod: Optional[float] = None
-    loq: Optional[float] = None
-    verified: bool = False               # ผ่านการยืนยันจากห้องปฏิบัติการแล้ว
+    lod: Optional[float] = None          # µg P/L
+    loq: Optional[float] = None          # µg P/L
     active: bool = False                 # ใช้คำนวณผลใหม่
     calibrated_at: datetime = Field(default_factory=now)
     note: str = ""
-    is_demo: bool = False
 
 
 class Run(SQLModel, table=True):
-    """การตรวจวัดหนึ่งรอบ (ภาพ U/O/R หนึ่งชุด)"""
+    """การวัดหนึ่งรอบ: ความเข้มแสงช่องเดียว"""
     id: Optional[int] = Field(default=None, primary_key=True)
     sample_id: int = Field(foreign_key="sample.id", index=True)
     measured_at: datetime = Field(default_factory=now, index=True)
-    source: str = "manual"               # manual / csv / image / api
     temperature_c: Optional[float] = None
-    reaction_min: Optional[float] = None # เวลาเกิดปฏิกิริยา (นาที)
-    color_channel: str = ""              # R / G / B / gray
+    reaction_min: Optional[float] = None  # เวลาเกิดปฏิกิริยา (นาที)
 
-    # ค่าพิกเซลเฉลี่ยของ ROI (ถ้ามี)
-    p_dark_u: Optional[float] = None
-    p_dark_o: Optional[float] = None
-    p_dark_r: Optional[float] = None
-    p_blank_u: Optional[float] = None
-    p_blank_o: Optional[float] = None
-    p_blank_r: Optional[float] = None
-    p_sample_u: Optional[float] = None
-    p_sample_o: Optional[float] = None
-    p_sample_r: Optional[float] = None
+    # ค่าดิบจากเซนเซอร์แสง
+    i_dark: Optional[float] = None       # ปิดไฟ
+    i0: Optional[float] = None           # Blank
+    i: Optional[float] = None            # ตัวอย่าง
+    a: Optional[float] = None            # A = log10((I0 − Idark)/(I − Idark))
 
-    # ดัชนีภาพและผลต่าง
-    a_u: Optional[float] = None
-    a_o: Optional[float] = None
-    a_r: Optional[float] = None
-    d_total: Optional[float] = None
-    d_as5: Optional[float] = None
-    d_as3: Optional[float] = None
-
-    # สถานะจาก GoGo Board
+    # สถานะ QC
     qc_status: str = "VALID"             # VALID / RETRY / INVALID
     qc_reason: str = ""
 
-    # ผลการแปลผล (บันทึกไว้ ณ เวลาที่คำนวณ)
+    # ผลที่คำนวณ ณ เวลาบันทึก
     calibration_id: Optional[int] = Field(default=None, foreign_key="calibration.id")
-    conc_estimate: Optional[float] = None
-    conc_shown: bool = False
-    level: str = "unknown"
-    level_label: str = ""
-    level_reason: str = ""
+    p_ug_l: Optional[float] = None       # ฟอสเฟต µg P/L
+    as_eq_ug_l: Optional[float] = None   # ค่าเทียบ As µg/L = P × 74.92/30.97
+    result: str = "none"                 # ok / below_lod / qc / no_cal / none
+    result_note: str = ""
 
-    # การตรวจหาค่าผิดปกติ
-    anomaly_flag: bool = False
-    anomaly_reason: str = ""
-    anomaly_dismissed: bool = False
-
-    img_dark: str = ""
-    img_blank: str = ""
-    img_sample: str = ""
     note: str = ""
     created_at: datetime = Field(default_factory=now)
