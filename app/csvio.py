@@ -17,6 +17,8 @@ def export_experiment(st: dict) -> str:
     w.writerow(["การทดลอง", e["name"] or f"การทดลอง #{e['id']}"])
     w.writerow(["วันที่", e["created_at"].replace("T", " ")])
     w.writerow(["หน่วยความเข้มข้น", u])
+    if e.get("note"):
+        w.writerow(["บันทึก", e["note"]])
     w.writerow(["หมายเหตุ", "ค่าเทียบเท่าจากฟอสเฟต ไม่ใช่การวัดสารหนูจริง"])
     w.writerow([])
 

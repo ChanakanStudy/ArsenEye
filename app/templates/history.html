@@ -1,36 +1,61 @@
 {% extends "base.html" %}
 {% from "_macros.html" import equiv_note %}
 {% block title %}ผลที่ผ่านมา{% endblock %}
+{% block head %}<style>
+  .search { max-width: 360px; margin-bottom: 16px; }
+  .exp-note { color: var(--ink-2); font-size: .9rem; margin-top: 2px; white-space: pre-line; }
+  .samples-cell { line-height: 1.6; }
+</style>{% endblock %}
 {% block content %}
 <header class="page-head"><div><h1>ผลที่ผ่านมา</h1>
-  <p>การทดลองทุกครั้งเก็บไว้ที่นี่ กดชื่อเพื่อเปิดดูหรือวัดเพิ่ม</p></div></header>
+  <p>การทดลองทุกครั้งบันทึกไว้ที่นี่ กด เปิด เพื่อดูกราฟและผล หรือวัดเพิ่ม</p></div>
+  <a class="btn primary" href="/">กลับไปหน้าวัด</a></header>
 
 {% if rows %}
+<div class="field search"><label for="q">ค้นหา</label>
+  <input type="search" id="q" placeholder="ชื่อการทดลอง บันทึก หรือชื่อตัวอย่าง" autocomplete="off"></div>
 <div class="table-wrap"><table>
-  <thead><tr><th>การทดลอง</th><th>วันที่</th><th class="num">สารมาตรฐาน</th><th class="num">R²</th><th>ตัวอย่าง</th><th></th></tr></thead>
-  <tbody>
+  <thead><tr><th>การทดลอง</th><th>วันที่</th><th class="num">สารมาตรฐาน</th><th class="num">R²</th><th>ผลตัวอย่าง</th><th></th></tr></thead>
+  <tbody id="rows">
   {% for r in rows %}{% set e = r.exp %}
-  <tr>
-    <td><a href="/experiments/{{ e.id }}"><b>{{ e.name or 'การทดลอง' }}</b></a></td>
-    <td class="small">{{ e.created_at|thdate }}</td>
+  <tr data-q="{{ (e.name ~ ' ' ~ e.note ~ ' ' ~ (r.groups|map(attribute='label')|join(' ')))|lower }}">
+    <td><a href="/experiments/{{ e.id }}"><b>{{ e.name or 'การทดลอง' }}</b></a>
+      {% if e.note %}<div class="exp-note">{{ e.note }}</div>{% endif %}</td>
+    <td class="small nowrap">{{ e.created_at|thdate }}{% if r.last %}<div class="muted">วัดล่าสุด {{ r.last|thdate }}</div>{% endif %}</td>
     <td class="num">{{ r.n_std }} ระดับ</td>
     <td class="num">{% if r.fit %}{{ '%.4f'|format(r.fit.r2) }}{% if r.fit.pass %} <span class="tag">ผ่าน</span>{% endif %}{% else %}–{% endif %}</td>
-    <td class="small">
+    <td class="small samples-cell">
       {% for g in r.groups %}{{ g.label }}:
-        {% if g.status == 'below' %}ต่ำกว่า LOD{% elif g.c is not none %}<b>{{ '%.2f'|format(g.c) }}</b> {{ e.unit }}{% else %}–{% endif %}{% if not loop.last %} · {% endif %}
-      {% else %}<span class="muted">ยังไม่มี</span>{% endfor %}
+        {% if g.status == 'below' %}ต่ำกว่า LOD{% elif g.c is not none %}<b>{{ '%.2f'|format(g.c) }}</b> {{ e.unit }}{% else %}–{% endif %}{% if not loop.last %}<br>{% endif %}
+      {% else %}<span class="muted">{{ 'ยังไม่ได้วัดตัวอย่าง' if r.n_readings else 'ยังไม่ได้วัด' }}</span>{% endfor %}
     </td>
     <td class="nowrap" style="text-align:right">
+      <a class="btn sm primary" href="/experiments/{{ e.id }}">เปิด</a>
       <a class="btn sm" href="/experiments/{{ e.id }}/export.csv">CSV</a>
       <form method="post" action="/experiments/{{ e.id }}/delete" style="display:inline" onsubmit='return confirm({{ ("ลบ " ~ (e.name or "การทดลอง") ~ " และค่าที่วัดทั้งหมด? ลบแล้วกู้คืนไม่ได้")|tojson }})'>
         <button class="btn sm danger">ลบ</button></form>
     </td>
   </tr>
   {% endfor %}
+  <tr id="none" hidden><td colspan="6" class="muted">ไม่พบการทดลองที่ตรงกับคำค้น</td></tr>
   </tbody>
 </table></div>
 {{ equiv_note() }}
 {% else %}
 <p class="empty">ยังไม่มีการทดลอง <a href="/">ไปหน้าวัด</a></p>
 {% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const q = document.getElementById("q");
+  if (!q) return;
+  q.addEventListener("input", () => {
+    const t = q.value.trim().toLowerCase();
+    let shown = 0;
+    document.querySelectorAll("#rows tr[data-q]").forEach((tr) => { const ok = !t || tr.dataset.q.includes(t); tr.hidden = !ok; shown += ok; });
+    document.getElementById("none").hidden = shown > 0;
+  });
+})();
+</script>
 {% endblock %}

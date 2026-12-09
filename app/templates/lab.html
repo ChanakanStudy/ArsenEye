@@ -1,12 +1,18 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, equiv_note %}
-{% block title %}วัด{% endblock %}
+{% block title %}{{ exp.name or 'วัด' }}{% endblock %}
 {% block head %}<style>
   .lab { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 28px 44px; align-items: start; }
   .lab > * { min-width: 0; }
-  .name-input { font: inherit; font-size: 1.7rem; font-weight: 600; color: var(--ink); background: transparent; border: 1.5px solid transparent; border-radius: var(--r); padding: 0 6px; margin-left: -8px; width: min(560px, 100%); }
-  .name-input:hover { border-color: var(--rule-2); }
-  .name-input:focus { border-color: var(--sky); background: var(--plate); outline: none; }
+  .save-box { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(220px, 1.4fr) auto; gap: 12px 16px; align-items: end; padding: 16px; border: 1px solid var(--rule-2); border-radius: var(--r); background: var(--plate); margin-bottom: 16px; }
+  .save-box .field { margin: 0; }
+  .save-box #exp-name { font-size: 1.15rem; font-weight: 600; }
+  .save-box textarea { min-height: 42px; max-height: 160px; font-family: var(--ui); font-size: 1rem; resize: none; overflow-y: auto; }
+  .save-box .saved { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+  .save-state { font-size: .9rem; color: var(--green); }
+  .save-state.dirty { color: var(--ink-2); }
+  .save-state.err { color: var(--red); }
+  @media (max-width: 900px) { .save-box { grid-template-columns: 1fr; } }
 
   /* แถบบอร์ด */
   .board { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 12px 16px; border: 1px solid var(--rule-2); border-radius: var(--r); background: var(--plate); margin-bottom: 24px; }
@@ -75,16 +81,19 @@
 </style>{% endblock %}
 {% block content %}
 <header class="page-head">
-  <div style="flex:1;min-width:280px">
-    <input class="name-input" id="exp-name" value="{{ exp.name }}" aria-label="ชื่อการทดลอง" maxlength="120">
-    <p>{{ exp.created_at|thdate }} · ข้อมูลบันทึกอัตโนมัติทุกครั้งที่วัด</p>
-  </div>
+  <div><h1 id="exp-title">{{ exp.name or 'การทดลอง' }}</h1>
+    <p>เริ่ม {{ exp.created_at|thdate }} · ค่าที่วัดทุกครั้งบันทึกให้อัตโนมัติ เปิดดูย้อนหลังได้ที่หน้า <a href="/history">ผลที่ผ่านมา</a></p></div>
   <div class="row">
     <a class="btn" href="/experiments/{{ exp.id }}/export.csv">ดาวน์โหลด CSV</a>
-    <form method="post" action="/experiments/new" onsubmit="return confirm('เริ่มการทดลองใหม่? ผลของการทดลองนี้ยังเก็บไว้ในหน้า ผลที่ผ่านมา')">
-      <button class="btn primary">{{ icon('plus') }}เริ่มการทดลองใหม่</button></form>
+    <button class="btn primary" type="button" id="new-btn">{{ icon('plus') }}เริ่มการทดลองใหม่</button>
   </div>
 </header>
+
+<section class="save-box" aria-label="ชื่อและบันทึกของการทดลอง">
+  <div class="field"><label for="exp-name">ชื่อการทดลอง</label><input type="text" id="exp-name" value="{{ exp.name }}" maxlength="120" placeholder="เช่น กลุ่ม 2 น้ำแม่กก"></div>
+  <div class="field"><label for="exp-note">บันทึกเพิ่มเติม (ผู้วัด แหล่งน้ำ วันที่เก็บ ฯลฯ)</label><textarea id="exp-note" maxlength="2000" rows="1">{{ exp.note }}</textarea></div>
+  <div class="saved"><button class="btn" type="button" id="save-btn">บันทึก</button><span class="save-state" id="save-state" aria-live="polite">บันทึกแล้ว</span></div>
+</section>
 
 {% if not latest %}<div class="old-banner">กำลังดูการทดลองเก่า วัดเพิ่มได้ หรือกลับไป <a href="/">การทดลองล่าสุด</a></div>{% endif %}
 
@@ -159,6 +168,7 @@
       </div>
       <ul class="checks" id="checks"></ul>
       <div class="chart-box"><canvas id="chart" aria-label="กราฟ A กับความเข้มข้น"></canvas></div>
+      <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn sm" type="button" id="png-btn">บันทึกกราฟเป็นรูป (PNG)</button></div>
       <p class="small muted">A = log₁₀[(I₀ − Dark) ÷ (I − Dark)] · เส้นตรง A = k·C ผ่านจุดศูนย์ · ความเข้มข้น C = A ÷ k · เทียบ As = C × 74.92 ÷ 30.97</p>
     </section>
 
@@ -186,6 +196,14 @@
     <h2 id="manual-title" style="margin-top:0">กรอกค่าแสง</h2>
     <div class="field"><label for="manual-value">ค่าแสงที่อ่านได้</label><input type="number" step="any" id="manual-value" required></div>
     <div class="row"><button class="btn primary" value="ok">บันทึก</button><button class="btn" value="cancel" formnovalidate>ยกเลิก</button></div>
+  </form>
+</dialog>
+<dialog id="new-dlg">
+  <form method="post" action="/experiments/new">
+    <h2 style="margin-top:0">เริ่มการทดลองใหม่</h2>
+    <p class="small muted">ผลของการทดลองนี้เก็บไว้แล้ว เปิดดูได้ที่หน้า ผลที่ผ่านมา</p>
+    <div class="field"><label for="new-name">ตั้งชื่อการทดลองใหม่</label><input type="text" name="name" id="new-name" maxlength="120" placeholder="เช่น กลุ่ม 3 น้ำแม่สาย"></div>
+    <div class="row"><button class="btn primary">เริ่ม</button><button class="btn" type="button" id="new-cancel">ยกเลิก</button></div>
   </form>
 </dialog>
 {% endblock %}
@@ -219,7 +237,40 @@
     return data;
   }
   const patch = (body) => api("PATCH", `/api/experiments/${EXP}`, body).then((s) => { st = s; paint(); }).catch(showError);
-  $("exp-name").onchange = (e) => patch({ name: e.target.value });
+
+  // ชื่อและบันทึก: บันทึกเองหลังหยุดพิมพ์ หรือกดปุ่ม บันทึก
+  let saveTimer = null, dirty = false;
+  function saveState(text, cls) { $("save-state").textContent = text; $("save-state").className = "save-state" + (cls ? " " + cls : ""); }
+  async function saveMeta() {
+    clearTimeout(saveTimer);
+    if (!dirty) { saveState("บันทึกแล้ว"); return; }
+    dirty = false; saveState("กำลังบันทึก…", "dirty");
+    try {
+      st = await api("PATCH", `/api/experiments/${EXP}`, { name: $("exp-name").value, note: $("exp-note").value });
+      $("exp-title").textContent = st.experiment.name || "การทดลอง";
+      document.title = `${st.experiment.name || "วัด"} · ArsenEye`;
+      saveState("บันทึกแล้ว " + new Date().toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }));
+    } catch (e) { dirty = true; saveState("บันทึกไม่สำเร็จ ลองกดบันทึกอีกครั้ง", "err"); }
+  }
+  ["exp-name", "exp-note"].forEach((id) => $(id).addEventListener("input", () => {
+    dirty = true; saveState("ยังไม่ได้บันทึก", "dirty"); clearTimeout(saveTimer); saveTimer = setTimeout(saveMeta, 800);
+  }));
+  const grow = () => { const t = $("exp-note"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight + 4, 160) + "px"; };
+  $("exp-note").addEventListener("input", grow); grow();
+  $("exp-name").addEventListener("blur", saveMeta); $("exp-note").addEventListener("blur", saveMeta);
+  $("exp-name").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveMeta(); } });
+  $("save-btn").onclick = () => { dirty = true; saveMeta(); };
+  window.addEventListener("beforeunload", (e) => { if (dirty) { saveMeta(); e.preventDefault(); e.returnValue = ""; } });
+
+  $("new-btn").onclick = async () => { await saveMeta(); $("new-name").value = ""; $("new-dlg").showModal(); $("new-name").focus(); };
+  $("new-cancel").onclick = () => $("new-dlg").close();
+  $("png-btn").onclick = () => {
+    if (!chart) return;
+    const a = document.createElement("a");
+    a.href = chart.toBase64Image("image/png", 1);
+    a.download = `${(st.experiment.name || "กราฟ").replace(/[\\/:*?"<>|]+/g, "_")}.png`;
+    a.click();
+  };
   $("levels-text").onchange = (e) => patch({ levels: e.target.value });
   $("unit").onchange = (e) => patch({ unit: e.target.value });
   $("b-ms").onchange = (e) => patch({ sample_ms: +e.target.value });

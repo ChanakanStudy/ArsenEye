@@ -125,3 +125,24 @@ def test_old_experiment_page_and_delete(client):
     assert r.status_code == 303 and r.headers["location"].startswith("/history")
     assert client.get(f"/experiments/{old}").status_code == 404
     assert client.get("/experiments/99999").status_code == 404
+
+
+def test_name_note_and_history_search(client):
+    r = client.post("/experiments/new", data={"name": "กลุ่ม 7 น้ำแม่กก"}, follow_redirects=False)
+    assert r.status_code == 303
+    page = client.get("/").text
+    assert "กลุ่ม 7 น้ำแม่กก" in page and 'id="exp-note"' in page
+    exp = int(re.search(r"/experiments/(\d+)/export\.csv", page).group(1))
+    st = client.patch(f"/api/experiments/{exp}", json={"name": "กลุ่ม 7 น้ำแม่กก รอบ 2",
+                                                        "note": "ผู้วัด: ต้น, เก็บน้ำ 8 ธ.ค."}).json()
+    assert st["experiment"]["note"] == "ผู้วัด: ต้น, เก็บน้ำ 8 ธ.ค."
+    hist = client.get("/history").text
+    assert "กลุ่ม 7 น้ำแม่กก รอบ 2" in hist and "ผู้วัด: ต้น" in hist and 'id="q"' in hist
+    csv = client.get(f"/experiments/{exp}/export.csv")
+    assert "filename*=UTF-8''" in csv.headers["content-disposition"]
+    assert "ผู้วัด: ต้น" in csv.text
+
+
+def test_blank_name_gets_default(client):
+    client.post("/experiments/new", data={"name": "   "}, follow_redirects=False)
+    assert re.search(r'id="exp-name" value="การทดลองที่ \d+"', client.get("/").text)

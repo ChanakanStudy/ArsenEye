@@ -4,13 +4,14 @@
 """
 from __future__ import annotations
 
+import re
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
 from urllib.parse import quote
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -89,9 +90,9 @@ def go(url: str, msg: str = "") -> RedirectResponse:
     return RedirectResponse(url, status_code=303)
 
 
-def _new_experiment(session: Session, copy_from: Optional[Experiment] = None) -> Experiment:
+def _new_experiment(session: Session, copy_from: Optional[Experiment] = None, name: str = "") -> Experiment:
     n = session.exec(select(func.count(Experiment.id))).one()
-    exp = Experiment(name=f"การทดลองที่ {n + 1}")
+    exp = Experiment(name=name.strip()[:120] or f"การทดลองที่ {n + 1}")
     if copy_from:   # ใช้ชุดความเข้มข้นและหน่วยเดิม จะได้ไม่ต้องตั้งใหม่ทุกครั้ง
         exp.unit, exp.levels, exp.sample_ms = copy_from.unit, copy_from.levels, copy_from.sample_ms
     session.add(exp)
@@ -120,8 +121,8 @@ def lab_open(exp_id: int, request: Request, session: Session = Depends(get_sessi
 
 
 @app.post("/experiments/new")
-def lab_new(session: Session = Depends(get_session)):
-    _new_experiment(session, _latest(session))
+def lab_new(name: str = Form(""), session: Session = Depends(get_session)):
+    _new_experiment(session, _latest(session), name)
     return go("/")
 
 
@@ -139,9 +140,11 @@ def lab_delete(exp_id: int, session: Session = Depends(get_session)):
 @app.get("/experiments/{exp_id}/export.csv")
 def lab_export(exp_id: int, session: Session = Depends(get_session)):
     exp = session.get(Experiment, exp_id) or _404()
-    name = f"arseneye_{exp.id}_{exp.created_at:%Y%m%d}.csv"
+    ascii_name = f"arseneye_{exp.id}_{exp.created_at:%Y%m%d}.csv"
+    nice = re.sub(r'[\\/:*?"<>|]+', "_", exp.name.strip()) or ascii_name[:-4]
+    disposition = f"attachment; filename={ascii_name}; filename*=UTF-8''{quote(nice + '.csv')}"
     return Response(csvio.export_experiment(state(session, exp)), media_type="text/csv; charset=utf-8",
-                    headers={"Content-Disposition": f"attachment; filename={name}"})
+                    headers={"Content-Disposition": disposition})
 
 
 # ---------------------------------------------------------------- ผลที่ผ่านมา
@@ -151,7 +154,10 @@ def history(request: Request, session: Session = Depends(get_session)):
     rows = []
     for exp in session.exec(select(Experiment).order_by(Experiment.id.desc())).all():
         st = state(session, exp)
-        rows.append({"exp": exp, "fit": st["fit"], "n_std": len(st["levels"]), "groups": st["sample_groups"]})
+        times = [r["at"] for k in ("darks", "blanks", "standards", "samples") for r in st[k]]
+        last = datetime.fromisoformat(max(times)) if times else None
+        rows.append({"exp": exp, "fit": st["fit"], "n_std": len(st["levels"]), "groups": st["sample_groups"],
+                     "n_readings": len(times), "last": last})
     return render(request, "history.html", rows=rows)
 
 
