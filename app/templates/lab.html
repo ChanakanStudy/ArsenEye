@@ -1,0 +1,425 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, equiv_note %}
+{% block title %}วัด{% endblock %}
+{% block head %}<style>
+  .lab { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 28px 44px; align-items: start; }
+  .lab > * { min-width: 0; }
+  .name-input { font: inherit; font-size: 1.7rem; font-weight: 600; color: var(--ink); background: transparent; border: 1.5px solid transparent; border-radius: var(--r); padding: 0 6px; margin-left: -8px; width: min(560px, 100%); }
+  .name-input:hover { border-color: var(--rule-2); }
+  .name-input:focus { border-color: var(--sky); background: var(--plate); outline: none; }
+
+  /* แถบบอร์ด */
+  .board { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 12px 16px; border: 1px solid var(--rule-2); border-radius: var(--r); background: var(--plate); margin-bottom: 24px; }
+  .board .gg-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--unknown); flex: none; }
+  .board.on .gg-dot { background: var(--green); }
+  .board .status { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; }
+  .board .live { display: inline-flex; align-items: baseline; gap: 8px; }
+  .board .live b { font-family: var(--num); font-size: 1.8rem; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 3ch; }
+  .board .steady { font-size: .9rem; color: var(--ink-2); }
+  .board .steady.ok { color: var(--green); }
+  .board .push { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+  .board select { width: auto; }
+
+  /* ขั้นตอน */
+  .step { padding: 20px 0; border-top: 1px solid var(--rule-2); }
+  .step:first-child { border-top: 0; padding-top: 0; }
+  .step h2 { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+  .step h2 .no { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--ink); color: var(--plate); font-family: var(--num); font-size: 1rem; flex: none; }
+  .step.done h2 .no { background: var(--green); color: var(--green-ink); }
+  .step .why { color: var(--ink-2); margin: 0 0 12px; }
+  .big-btn { padding: 14px 24px; font-size: 1.12rem; min-width: 200px; }
+  .ref { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+  .ref .got { font-family: var(--num); font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .ref .got small { font-family: var(--ui); font-size: .9rem; font-weight: 400; color: var(--ink-2); margin-left: 6px; }
+  .ref + .ref { margin-top: 12px; }
+  .levels { display: flex; flex-wrap: wrap; gap: 8px; }
+  .lvl-btn { display: grid; justify-items: center; min-width: 108px; padding: 10px 14px; line-height: 1.3; }
+  .lvl-btn .c { font-family: var(--num); font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+  .lvl-btn .k { font-size: .82rem; color: var(--ink-3); font-weight: 400; }
+  .lvl-btn.done { border-color: var(--green); }
+  .lvl-btn.done .k { color: var(--green); }
+  details.more { margin-top: 12px; }
+  details.more summary { cursor: pointer; color: var(--ink-2); font-size: .92rem; }
+  details.more[open] summary { margin-bottom: 8px; }
+
+  /* ผล */
+  .result { margin-top: 16px; padding: 16px 20px; border: 1.5px solid var(--rule-2); border-radius: var(--r); background: var(--plate); }
+  .result.ok { border-color: var(--green); }
+  .result .who { color: var(--ink-2); font-size: .95rem; }
+  .result .conc { font-family: var(--num); font-size: 2.8rem; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .result .conc small { font-family: var(--ui); font-size: 1.05rem; font-weight: 500; color: var(--ink-2); margin-left: 6px; }
+  .result .conc.text { font-family: var(--ui); font-size: 1.5rem; }
+  .result .sub { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 8px; color: var(--ink-2); }
+  .result .sub b { color: var(--ink); font-family: var(--num); font-variant-numeric: tabular-nums; }
+  .result .note { margin-top: 8px; font-weight: 500; }
+  .fitbox { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 12px 0 8px; }
+  .fitbox .label { font-size: .88rem; color: var(--ink-2); }
+  .fitbox .value { font-family: var(--num); font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .verdict { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; padding: 4px 12px; border-radius: var(--r); background: var(--plate-2); }
+  .verdict.pass { background: var(--green-tint); color: var(--green); }
+  .verdict.fail { background: var(--yellow-tint); color: var(--ink); }
+  .checks { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 2px; font-size: .92rem; }
+  .checks li { display: flex; gap: 8px; align-items: baseline; }
+  .checks li::before { content: ""; width: 9px; height: 9px; flex: none; border-radius: 2px; border: 1.5px solid var(--ink-3); transform: translateY(1px); }
+  .checks li.ok::before { background: var(--green); border-color: var(--green); }
+  .checks li.no::before { background: var(--yellow); border-color: var(--yellow); }
+  .chart-box { position: relative; height: 320px; margin-top: 12px; }
+  .del { background: none; border: 0; color: var(--ink-3); cursor: pointer; font-size: 1.1rem; padding: 0 6px; }
+  .del:hover { color: var(--red); }
+  td .tag { margin-left: 6px; }
+  .busy-msg { min-height: 1.6em; margin-top: 8px; color: var(--sky); font-weight: 500; }
+  dialog { border: 1.5px solid var(--rule-2); border-radius: var(--r); background: var(--plate); color: var(--ink); padding: 20px 24px; width: min(420px, 92vw); }
+  dialog::backdrop { background: rgba(11, 42, 69, .35); }
+  .old-banner { padding: 12px 16px; border-radius: var(--r); background: var(--sky-tint); border: 1px solid var(--sky); margin-bottom: 20px; }
+  @media (max-width: 1100px) { .lab { grid-template-columns: 1fr; } .fitbox { grid-template-columns: 1fr 1fr; } }
+</style>{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div style="flex:1;min-width:280px">
+    <input class="name-input" id="exp-name" value="{{ exp.name }}" aria-label="ชื่อการทดลอง" maxlength="120">
+    <p>{{ exp.created_at|thdate }} · ข้อมูลบันทึกอัตโนมัติทุกครั้งที่วัด</p>
+  </div>
+  <div class="row">
+    <a class="btn" href="/experiments/{{ exp.id }}/export.csv">ดาวน์โหลด CSV</a>
+    <form method="post" action="/experiments/new" onsubmit="return confirm('เริ่มการทดลองใหม่? ผลของการทดลองนี้ยังเก็บไว้ในหน้า ผลที่ผ่านมา')">
+      <button class="btn primary">{{ icon('plus') }}เริ่มการทดลองใหม่</button></form>
+  </div>
+</header>
+
+{% if not latest %}<div class="old-banner">กำลังดูการทดลองเก่า วัดเพิ่มได้ หรือกลับไป <a href="/">การทดลองล่าสุด</a></div>{% endif %}
+
+<div class="board" id="board">
+  <span class="status"><span class="gg-dot"></span><span id="b-status">GoGo Board ยังไม่เชื่อมต่อ</span></span>
+  <button class="btn sm" type="button" id="b-connect">{{ icon('usb') }}เชื่อมต่อบอร์ด</button>
+  <span class="live" id="b-live-wrap" hidden><span class="muted">แสงตอนนี้</span><b id="b-live">–</b><span class="steady" id="b-steady"></span></span>
+  <span class="push">
+    <button class="btn sm" type="button" id="b-light" hidden>{{ icon('bulb') }}<span>เปิดไฟ</span></button>
+    <label class="check small">อ่านค่านาน <select id="b-ms">{% for ms in [2000, 3000, 5000] %}<option value="{{ ms }}" {{ 'selected' if exp.sample_ms == ms }}>{{ ms // 1000 }} วินาที</option>{% endfor %}</select></label>
+    <label class="check small"><input type="checkbox" id="b-manual"> กรอกค่าแสงเอง</label>
+  </span>
+</div>
+<div class="flash err" id="error" hidden></div>
+
+<div class="lab">
+  <div>
+    <section class="step" id="step-blank">
+      <h2><span class="no">1</span>วัด Blank</h2>
+      <p class="why">ใส่ cuvette ที่มีน้ำยาเหมือนกันแต่ไม่มีสาร แสงที่ผ่าน Blank คือ I₀ ใช้เป็นจุดตั้งต้น ถ้าแสงเลื่อนระหว่างทดลองให้วัด Blank ใหม่ได้เลย</p>
+      <div class="ref">
+        <button class="btn primary big-btn measure" type="button" data-kind="blank">วัด Blank</button>
+        <span class="got" id="blank-got">–</span>
+      </div>
+      <details class="more">
+        <summary>วัด Dark (ไม่บังคับ): แสงตอนปิดไฟ ใช้หักแสงรบกวน</summary>
+        <div class="ref">
+          <button class="btn measure" type="button" data-kind="dark">วัด Dark (ปิดไฟให้อัตโนมัติ)</button>
+          <span class="got" id="dark-got">–</span>
+        </div>
+      </details>
+    </section>
+
+    <section class="step" id="step-std">
+      <h2><span class="no">2</span>วัดสารมาตรฐาน</h2>
+      <p class="why">ใส่ cuvette ของแต่ละความเข้มข้นแล้วกดปุ่มของชุดนั้น วัดจากเจือจางไปเข้มข้น กดซ้ำเพื่อวัดซ้ำ เว็บจะลากเส้นตรงให้เอง</p>
+      <div class="levels" id="levels"></div>
+      <details class="more">
+        <summary>เปลี่ยนชุดความเข้มข้น / หน่วย / วัดความเข้มข้นอื่น</summary>
+        <div class="row-end">
+          <div class="field" style="width:220px"><label for="levels-text">ชุดความเข้มข้น (คั่นด้วย ,)</label><input type="text" id="levels-text" value="{{ exp.levels }}"></div>
+          <div class="field" style="width:120px"><label for="unit">หน่วย</label><input type="text" id="unit" value="{{ exp.unit }}" maxlength="20"></div>
+        </div>
+        <div class="row-end" style="margin-top:12px">
+          <div class="field" style="width:160px"><label for="other-conc">ความเข้มข้นอื่น</label><input type="number" step="any" min="0" id="other-conc"></div>
+          <button class="btn" type="button" id="other-btn">วัดความเข้มข้นนี้</button>
+        </div>
+        <p class="hint">หน่วยใช้แสดงผลเท่านั้น ค่าเทียบเท่าสารหนูถือว่าความเข้มข้นเป็นฟอสฟอรัส (P)</p>
+      </details>
+    </section>
+
+    <section class="step" id="step-sample">
+      <h2><span class="no">3</span>วัดตัวอย่าง</h2>
+      <p class="why">ใส่ cuvette ของตัวอย่าง ตั้งชื่อ แล้วกดวัด เว็บคำนวณความเข้มข้นจากเส้นตรงในข้อ 2 ทันที ใช้ชื่อเดิมซ้ำเพื่อวัดซ้ำแล้วเฉลี่ย</p>
+      <div class="row-end">
+        <div class="field" style="flex:1 1 200px;max-width:280px"><label for="s-name">ชื่อตัวอย่าง</label><input type="text" id="s-name" maxlength="80" placeholder="เช่น ตัวอย่าง A" list="s-names"><datalist id="s-names"></datalist></div>
+        <button class="btn primary big-btn" type="button" id="s-btn">วัดตัวอย่าง</button>
+      </div>
+      <div class="result" id="s-result" hidden></div>
+    </section>
+    <p class="busy-msg" id="busy" aria-live="polite"></p>
+  </div>
+
+  <div>
+    <section>
+      <div class="section-head"><h2>เส้นตรงจากสารมาตรฐาน</h2><span class="verdict" id="verdict">ยังไม่มีข้อมูล</span></div>
+      <div class="fitbox">
+        <div><div class="label">ความชัน k</div><div class="value" id="f-k">–</div></div>
+        <div><div class="label">R²</div><div class="value" id="f-r2">–</div></div>
+        <div><div class="label">LOD (<span class="u"></span>)</div><div class="value" id="f-lod">–</div></div>
+        <div><div class="label">จำนวนจุด</div><div class="value" id="f-n">–</div></div>
+      </div>
+      <ul class="checks" id="checks"></ul>
+      <div class="chart-box"><canvas id="chart" aria-label="กราฟ A กับความเข้มข้น"></canvas></div>
+      <p class="small muted">A = log₁₀[(I₀ − Dark) ÷ (I − Dark)] · เส้นตรง A = k·C ผ่านจุดศูนย์ · ความเข้มข้น C = A ÷ k · เทียบ As = C × 74.92 ÷ 30.97</p>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><h2>ผลตัวอย่าง</h2></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>ตัวอย่าง</th><th class="num">ครั้ง</th><th class="num">ความเข้มข้น (<span class="u"></span>)</th><th class="num">เทียบ As (<span class="u"></span>)</th><th>หมายเหตุ</th></tr></thead>
+        <tbody id="groups"></tbody>
+      </table></div>
+      {{ equiv_note() }}
+    </section>
+
+    <section class="section">
+      <div class="section-head"><h2>ค่าที่วัดทั้งหมด</h2><span class="small muted">กด × เพื่อลบค่าที่วัดผิด</span></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>เวลา</th><th>สิ่งที่วัด</th><th class="num">แสง I</th><th class="num">I₀</th><th class="num">A</th><th></th></tr></thead>
+        <tbody id="log"></tbody>
+      </table></div>
+    </section>
+  </div>
+</div>
+
+<dialog id="manual">
+  <form method="dialog" id="manual-form">
+    <h2 id="manual-title" style="margin-top:0">กรอกค่าแสง</h2>
+    <div class="field"><label for="manual-value">ค่าแสงที่อ่านได้</label><input type="number" step="any" id="manual-value" required></div>
+    <div class="row"><button class="btn primary" value="ok">บันทึก</button><button class="btn" value="cancel" formnovalidate>ยกเลิก</button></div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/vendor/chart.umd.min.js"></script>
+<script src="{{ asset('js/app.js') }}"></script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const EXP = {{ exp.id }};
+  let st = {{ initial|tojson }};
+  const link = window.gogo;
+  let settings = GoGo.loadSettings();
+  const port = () => Number(settings.lightSensorPort) || 3;
+  const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fx = (v, d) => (v == null || !Number.isFinite(v) ? "–" : v.toFixed(d));
+  // ความเข้มข้น: ทศนิยมตามขนาดของค่า
+  const fc = (v) => (v == null || !Number.isFinite(v) ? "–" : v.toFixed(Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2));
+  const sig = (v, n = 4) => (v == null || !Number.isFinite(v) ? "–" : String(+v.toPrecision(n)));
+  const time = (iso) => new Date(iso).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
+  const showError = (e) => { $("error").hidden = false; $("error").textContent = e.message || String(e); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const clearError = () => { $("error").hidden = true; };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // ---------------------------------------------------------------- คุยกับเซิร์ฟเวอร์
+  async function api(method, url, body) {
+    const res = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail ? (typeof data.detail === "string" ? data.detail : "ข้อมูลไม่ถูกต้อง") : "บันทึกไม่สำเร็จ");
+    return data;
+  }
+  const patch = (body) => api("PATCH", `/api/experiments/${EXP}`, body).then((s) => { st = s; paint(); }).catch(showError);
+  $("exp-name").onchange = (e) => patch({ name: e.target.value });
+  $("levels-text").onchange = (e) => patch({ levels: e.target.value });
+  $("unit").onchange = (e) => patch({ unit: e.target.value });
+  $("b-ms").onchange = (e) => patch({ sample_ms: +e.target.value });
+
+  // ---------------------------------------------------------------- บอร์ด
+  const recent = []; let lastPaint = 0, lightOn = false;
+  function paintBoard() {
+    const on = link.connected;
+    $("board").classList.toggle("on", on);
+    $("b-status").textContent = on ? `GoGo Board เชื่อมต่อแล้ว · เซนเซอร์แสงพอร์ต ${port()}` : "GoGo Board ยังไม่เชื่อมต่อ";
+    $("b-connect").hidden = on; $("b-live-wrap").hidden = !on; $("b-light").hidden = !on;
+    if (!on) recent.length = 0;
+  }
+  $("b-connect").onclick = () => link.connect(true)
+    .then((d) => { if (!d) showError(new Error("ไม่ได้เลือกบอร์ด หรือไม่พบ GoGo Board ที่เสียบอยู่")); else clearError(); })
+    .catch((e) => { if (e.name !== "NotFoundError") showError(e); });
+  if (!GoGo.GoGoLink.supported()) { $("b-connect").disabled = true; $("b-status").textContent = "เบราว์เซอร์นี้ต่อบอร์ดไม่ได้ ใช้ Chrome หรือ Edge (หรือกรอกค่าแสงเอง)"; $("b-manual").checked = true; }
+  link.on("connect", paintBoard).on("disconnect", paintBoard);
+  link.on("report", (r) => {
+    const v = r.sensors[port() - 1];
+    recent.push(v); if (recent.length > 40) recent.shift();
+    const l = GoGo.lightState(r, settings);
+    lightOn = !!(l && l.on);
+    const now = performance.now(); if (now - lastPaint < 150) return; lastPaint = now;
+    $("b-live").textContent = v;
+    const s = GoGo.summarize(recent);
+    const steady = recent.length >= 30 && (s.max - s.min) <= Math.max(3, s.mean * 0.01);
+    $("b-steady").className = "steady" + (steady ? " ok" : "");
+    $("b-steady").textContent = recent.length < 30 ? "กำลังอ่าน…" : (steady ? "นิ่งแล้ว" : `ยังแกว่ง ±${fx((s.max - s.min) / 2, 1)}`);
+    $("b-light").lastChild.textContent = lightOn ? "ปิดไฟ" : "เปิดไฟ";
+    $("b-light").classList.toggle("primary", lightOn);
+  });
+  $("b-light").onclick = () => link.setLight(!lightOn, settings).then(clearError).catch(showError);
+  window.addEventListener("storage", () => { settings = GoGo.loadSettings(); paintBoard(); });
+
+  function collect(ms) {
+    return new Promise((resolve, reject) => {
+      const vals = [], fn = (r) => vals.push(r.sensors[port() - 1]);
+      link.on("report", fn);
+      setTimeout(() => { link.off("report", fn); const s = GoGo.summarize(vals); s ? resolve(s) : reject(new Error("ไม่ได้รับค่าจากบอร์ดระหว่างอ่าน ลองถอดสายแล้วเสียบใหม่")); }, ms);
+    });
+  }
+
+  // ---------------------------------------------------------------- กรอกค่าเอง
+  function askManual(title) {
+    return new Promise((resolve) => {
+      const d = $("manual");
+      $("manual-title").textContent = title; $("manual-value").value = "";
+      d.onclose = () => { const v = parseFloat($("manual-value").value); resolve(d.returnValue === "ok" && Number.isFinite(v) ? v : null); };
+      d.showModal(); $("manual-value").focus();
+    });
+  }
+
+  // ---------------------------------------------------------------- วัด
+  const KIND_NAME = { dark: "Dark", blank: "Blank", standard: "สารมาตรฐาน", sample: "ตัวอย่าง" };
+  let busy = false;
+  function setBusy(on, text) {
+    busy = on;
+    document.querySelectorAll(".measure, .lvl-btn, #s-btn, #other-btn").forEach((b) => b.disabled = on);
+    $("busy").textContent = text || "";
+  }
+  async function measure(kind, extra = {}) {
+    if (busy) return;
+    clearError();
+    const what = kind === "standard" ? `สารมาตรฐาน ${sig(extra.conc)} ${st.experiment.unit}` : kind === "sample" ? (extra.label || "ตัวอย่าง") : KIND_NAME[kind];
+    const manual = $("b-manual").checked || !link.connected;
+    let reading;
+    if (manual) {
+      const v = await askManual(`ค่าแสงของ ${what}`);
+      if (v == null) { if (!link.connected && !$("b-manual").checked) showError(new Error("ยังไม่ได้เชื่อมต่อบอร์ด กด เชื่อมต่อบอร์ด หรือติ๊ก กรอกค่าแสงเอง")); return; }
+      reading = { raw: v, how: "manual" };
+    } else {
+      setBusy(true, "");
+      let lightChanged = false;
+      try {
+        if (kind === "dark") { setBusy(true, "ปิดไฟ รอแสงนิ่ง…"); await link.setLight(false, settings); lightChanged = true; await sleep(1500); }
+        else if (link.lastReport && !lightOn) { setBusy(true, "เปิดไฟ รอแสงนิ่ง…"); await link.setLight(true, settings); await sleep(1200); }
+        const ms = st.experiment.sample_ms;
+        const t0 = Date.now(), tick = setInterval(() => setBusy(true, `กำลังอ่านแสง ${what} … ${Math.max(0, Math.ceil((ms - (Date.now() - t0)) / 1000))} วินาที อย่าขยับ cuvette`), 200);
+        try { const s = await collect(ms); reading = { raw: s.mean, sd: s.sd, n: s.n, how: "board" }; }
+        finally { clearInterval(tick); }
+      } catch (e) { showError(e); setBusy(false); return; }
+      finally { if (lightChanged) { await link.setLight(true, settings).catch(() => {}); } }
+      setBusy(false);
+    }
+    try {
+      st = await api("POST", `/api/experiments/${EXP}/readings`, { kind, ...extra, ...reading });
+      paint();
+      if (kind === "sample") { showResult(st.samples[st.samples.length - 1]); $("s-result").scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+    } catch (e) { showError(e); }
+  }
+  document.querySelectorAll(".measure").forEach((b) => b.onclick = () => measure(b.dataset.kind));
+  $("other-btn").onclick = () => {
+    const c = parseFloat($("other-conc").value);
+    if (!(c > 0)) { showError(new Error("ใส่ความเข้มข้นที่มากกว่า 0")); return; }
+    measure("standard", { conc: c }).then(() => { $("other-conc").value = ""; });
+  };
+  $("s-btn").onclick = () => measure("sample", { label: $("s-name").value.trim() });
+  $("s-name").onkeydown = (e) => { if (e.key === "Enter") $("s-btn").click(); };
+
+  async function removeReading(id) {
+    if (!confirm("ลบค่านี้? ผลจะคำนวณใหม่ทันที")) return;
+    try { st = await api("DELETE", `/api/readings/${id}`); paint(); } catch (e) { showError(e); }
+  }
+
+  // ---------------------------------------------------------------- วาด
+  function showResult(s) {
+    const box = $("s-result");
+    if (!s) { box.hidden = true; return; }
+    const u = esc(st.experiment.unit);
+    const g = st.sample_groups.find((x) => x.label === s.label);
+    box.hidden = false; box.className = "result " + s.status;
+    let main;
+    if (s.status === "ok" || s.status === "above") main = `<div class="conc">${fc(s.c)}<small>${u}</small></div>
+      <div class="sub"><span>เทียบเท่า As <b>${fc(s.as_eq)}</b> ${u}</span><span>A <b>${fx(s.a, 4)}</b></span><span>แสง I <b>${fx(s.raw, 1)}</b> · I₀ <b>${fx(s.i0, 1)}</b></span></div>`;
+    else if (s.status === "below") main = `<div class="conc text">${esc(s.text)}</div>
+      <div class="sub"><span>ต่ำกว่า LOD ${fc(st.fit && st.fit.lod)} ${u}</span><span>A <b>${fx(s.a, 4)}</b></span><span>แสง I <b>${fx(s.raw, 1)}</b> · I₀ <b>${fx(s.i0, 1)}</b></span></div>`;
+    else main = `<div class="conc text">${esc(s.text)}</div><div class="sub"><span>แสง I <b>${fx(s.raw, 1)}</b></span><span>A <b>${fx(s.a, 4)}</b></span></div>`;
+    const avg = g && g.n > 1 && g.c != null && g.status !== "below" ? `<div class="sub">เฉลี่ย ${g.n} ครั้ง <b>${fc(g.c)}</b>${g.sd != null ? ` ± ${fc(g.sd)}` : ""} ${u}</div>` : "";
+    const warn = s.status === "above" ? `<div class="note">${esc(s.text)}</div>` : (st.fit && !st.fit.pass && s.c != null ? '<div class="note">เส้นตรงยังไม่ผ่านเกณฑ์ ใช้เป็นค่าประมาณ</div>' : "");
+    box.innerHTML = `<div class="who">${esc(s.label)} · ${time(s.at)}</div>${main}${avg}${warn}`;
+  }
+
+  let chart;
+  function paintChart() {
+    const css = AE.css, fit = st.fit;
+    const std = st.standards.filter((s) => s.a != null).map((s) => ({ x: s.conc, y: s.a }));
+    const smp = st.samples.filter((s) => s.c != null).map((s) => ({ x: s.c, y: s.a, label: s.label }));
+    const top = Math.max(1, ...std.map((p) => p.x), ...smp.map((p) => p.x)) * 1.05;
+    const step = top > 50 ? 10 : top > 10 ? 5 : 1, xmax = Math.ceil(top / step) * step;
+    const sets = [
+      { label: "สารมาตรฐาน", data: std, backgroundColor: css("--sky"), borderColor: css("--sky"), pointRadius: 6 },
+      { label: "ตัวอย่าง", data: smp, backgroundColor: css("--red"), borderColor: css("--red"), pointRadius: 7, pointStyle: "triangle" },
+    ];
+    if (fit && fit.k > 0) sets.push({ label: "A = k·C", data: [{ x: 0, y: 0 }, { x: xmax, y: fit.k * xmax }], type: "line", borderColor: css("--ink"), borderWidth: 1.5, pointRadius: 0 });
+    const u = st.experiment.unit;
+    if (chart) { chart.data.datasets = sets; chart.options.scales.x.max = xmax; chart.options.scales.x.title.text = `ความเข้มข้น (${u})`; chart.update("none"); return; }
+    AE.chartDefaults();
+    const plate = { id: "plate", beforeDraw(c) { const g = c.ctx; g.save(); g.fillStyle = css("--plate"); g.fillRect(0, 0, c.width, c.height); g.restore(); } };
+    chart = new Chart($("chart"), { type: "scatter", data: { datasets: sets }, plugins: [plate],
+      options: { maintainAspectRatio: false, animation: false,
+        plugins: { legend: { position: "bottom" }, tooltip: { callbacks: { label: (c) => `${c.raw.label ? c.raw.label + ": " : ""}C ${sig(c.raw.x)} · A ${fx(c.raw.y, 4)}` } } },
+        scales: { x: { min: 0, max: xmax, title: { display: true, text: `ความเข้มข้น (${u})` } }, y: { title: { display: true, text: "A" } } } } });
+  }
+
+  function paint() {
+    const e = st.experiment, u = esc(e.unit), fit = st.fit;
+    document.querySelectorAll(".u").forEach((el) => el.textContent = e.unit);
+    // ขั้นที่ 1
+    const lastBlank = st.blanks[st.blanks.length - 1], lastDark = st.darks[st.darks.length - 1];
+    $("blank-got").innerHTML = lastBlank ? `I₀ = ${fx(lastBlank.raw, 1)}<small>${lastBlank.sd != null ? "±" + fx(lastBlank.sd, 1) + " · " : ""}${time(lastBlank.at)}${st.blanks.length > 1 ? ` · วัดแล้ว ${st.blanks.length} ครั้ง` : ""}</small>` : '<small style="margin:0">ยังไม่ได้วัด</small>';
+    $("dark-got").innerHTML = lastDark ? `${fx(lastDark.raw, 1)}<small>${time(lastDark.at)}</small>` : '<small style="margin:0">ไม่ได้วัด (ถือว่าเป็น 0)</small>';
+    $("step-blank").classList.toggle("done", !!lastBlank);
+    // ขั้นที่ 2: ปุ่มละความเข้มข้น
+    const byLevel = Object.fromEntries(st.levels.map((l) => [l.conc, l]));
+    const counts = {}; st.standards.forEach((s) => counts[s.conc] = (counts[s.conc] || 0) + 1);
+    const all = [...new Set([...e.levels, ...st.standards.map((s) => s.conc)])].sort((a, b) => a - b);
+    $("levels").innerHTML = all.map((c) => { const l = byLevel[c], n = counts[c] || 0;
+      return `<button class="btn lvl-btn ${n ? "done" : ""}" type="button" data-c="${c}"><span class="c">${sig(c)}</span><span class="k">${n ? `A ${fx(l ? l.a : null, 3)} · ${n} ครั้ง` : u}</span></button>`; }).join("");
+    $("levels").querySelectorAll(".lvl-btn").forEach((b) => b.onclick = () => measure("standard", { conc: +b.dataset.c }));
+    $("step-std").classList.toggle("done", !!(fit && fit.pass));
+    $("step-sample").classList.toggle("done", st.samples.some((s) => s.c != null));
+    if (busy) setBusy(true, $("busy").textContent);
+    // สรุปเส้นตรง
+    $("f-k").textContent = fit ? sig(fit.k) : "–";
+    $("f-r2").textContent = fit ? fx(fit.r2, 4) : "–";
+    $("f-lod").textContent = fit && fit.lod != null ? fc(fit.lod) : "–";
+    $("f-n").textContent = fit ? `${fit.n}` : "–";
+    const v = $("verdict");
+    v.className = "verdict" + (fit ? (fit.pass ? " pass" : " fail") : "");
+    v.textContent = !fit ? (st.standards.length ? "ต้องมีอย่างน้อย 2 ความเข้มข้น" : "ยังไม่มีข้อมูล") : fit.pass ? "เป็นเส้นตรง ผ่านเกณฑ์" : "ยังไม่ผ่านเกณฑ์";
+    $("checks").innerHTML = fit ? fit.checks.map((c) => `<li class="${c.ok ? "ok" : "no"}">${esc(c.text)}</li>`).join("")
+      + (fit.lod_from ? `<li class="ok">LOD คิดจาก${esc(fit.lod_from)}</li>` : "") : "";
+    if (!lastBlank && st.standards.length) $("checks").innerHTML += '<li class="no">ยังไม่ได้วัด Blank จึงยังคำนวณ A ไม่ได้</li>';
+    // ผลตัวอย่าง
+    $("groups").innerHTML = st.sample_groups.length ? st.sample_groups.map((g) => {
+      const below = g.status === "below", has = g.c != null && !below;
+      return `<tr><td>${esc(g.label)}</td><td class="num">${g.n}</td>
+        <td class="num">${has ? `<b>${fc(g.c)}</b>${g.sd != null ? ` ± ${fc(g.sd)}` : ""}` : below ? "ต่ำกว่า LOD" : "–"}</td>
+        <td class="num">${has ? `${fc(g.as_eq)}${g.as_sd != null ? ` ± ${fc(g.as_sd)}` : ""}` : "–"}</td>
+        <td class="small">${esc(g.status === "ok" ? "" : g.text)}</td></tr>`; }).join("")
+      : '<tr><td colspan="5" class="muted">ยังไม่ได้วัดตัวอย่าง</td></tr>';
+    $("s-names").innerHTML = st.sample_groups.map((g) => `<option value="${esc(g.label)}">`).join("");
+    // ค่าที่วัดทั้งหมด (ล่าสุดอยู่บน)
+    const rows = [...st.darks, ...st.blanks, ...st.standards, ...st.samples].sort((a, b) => b.id - a.id);
+    $("log").innerHTML = rows.length ? rows.map((r) => {
+      const what = r.kind === "standard" ? `สารมาตรฐาน ${sig(r.conc)} ${u}` : r.kind === "sample" ? `ตัวอย่าง: ${esc(r.label)}` : KIND_NAME[r.kind];
+      const useI0 = r.kind === "standard" || r.kind === "sample";
+      return `<tr><td class="small nowrap">${time(r.at)}</td><td>${what}${r.how === "manual" ? '<span class="tag">กรอกเอง</span>' : ""}</td>
+        <td class="num">${fx(r.raw, 1)}${r.sd != null ? `<span class="small muted"> ±${fx(r.sd, 1)}</span>` : ""}</td>
+        <td class="num">${useI0 ? fx(r.i0, 1) : ""}</td><td class="num">${useI0 ? fx(r.a, 4) : ""}</td>
+        <td><button class="del" type="button" data-id="${r.id}" title="ลบค่านี้" aria-label="ลบค่านี้">×</button></td></tr>`; }).join("")
+      : '<tr><td colspan="6" class="muted">ยังไม่ได้วัด</td></tr>';
+    $("log").querySelectorAll(".del").forEach((b) => b.onclick = () => removeReading(+b.dataset.id));
+    paintChart();
+    if (!$("s-result").hidden || st.samples.length) showResult(st.samples[st.samples.length - 1]);
+  }
+
+  paintBoard();
+  paint();
+})();
+</script>
+{% endblock %}

@@ -1,82 +1,142 @@
 import math
+from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
 from app import chem
 
-
-def test_absorbance_formula():
-    assert chem.absorbance(210, 110, 10) == pytest.approx(math.log10(200 / 100))
-    assert chem.absorbance(200, 200) == 0
+T0 = datetime(2026, 12, 10, 9, 0, 0)
 
 
-def test_absorbance_rejects_bad_light():
-    with pytest.raises(chem.ChemError):
-        chem.absorbance(10, 50, 10)      # Blank = dark
-    with pytest.raises(chem.ChemError):
-        chem.absorbance(200, 5, 10)      # ตัวอย่างต่ำกว่า dark
+def reading(id, kind, raw, conc=None, label="", sd=None):
+    return SimpleNamespace(id=id, kind=kind, raw=raw, conc=conc, label=label, sd=sd, n=None, how="manual",
+                           created_at=T0 + timedelta(seconds=id))
 
 
-def test_as_equivalent_uses_atomic_masses():
-    assert chem.as_equivalent(30.97) == pytest.approx(74.92)
-    assert chem.AS_PER_P == pytest.approx(2.4191, abs=1e-4)
+def light_for(a, i0=1000.0, dark=0.0):
+    """ค่าแสงที่จะให้ A ตามต้องการ"""
+    return dark + (i0 - dark) / 10 ** a
 
 
-def test_fit_k_through_origin():
-    pts = [(5, 0.02), (10, 0.04), (15, 0.06), (20, 0.08)]
-    f = chem.fit_k(pts)
-    assert f.k == pytest.approx(0.004)
-    assert f.r2 == pytest.approx(1.0)
-    assert f.lod == pytest.approx(0.0) and f.loq == pytest.approx(0.0)
-    assert (f.x_min, f.x_max) == (5, 20)
-    assert chem.concentration(0.04, f.k) == pytest.approx(10)
+def test_absorbance():
+    assert chem.absorbance(1000, 100) == pytest.approx(1.0)
+    assert chem.absorbance(1000, 1000) == pytest.approx(0.0)
+    assert chem.absorbance(1010, 110, dark=10) == pytest.approx(1.0)
+    assert chem.absorbance(None, 100) is None
+    assert chem.absorbance(1000, 0) is None
+    assert chem.absorbance(1000, 5, dark=10) is None
 
 
-def test_fit_k_lod_from_scatter():
-    pts = [(5, 0.021), (10, 0.039), (15, 0.062), (20, 0.079)]
-    f = chem.fit_k(pts)
-    ss = sum((y - f.k * x) ** 2 for x, y in pts)
-    s = math.sqrt(ss / 3)
-    assert f.lod == pytest.approx(3.3 * s / f.k) and f.loq == pytest.approx(10 * s / f.k)
-    assert f.r2 > 0.99
+def test_fit_origin_perfect_line():
+    fit = chem.fit_origin([(5, 0.1), (10, 0.2), (15, 0.3), (20, 0.4)])
+    assert fit["k"] == pytest.approx(0.02)
+    assert fit["r2"] == pytest.approx(1.0)
+    assert fit["n"] == 4 and fit["x_max"] == 20
+    assert fit["lod"] == pytest.approx(0.0, abs=1e-9)
 
 
-def test_fit_k_needs_points_and_positive_slope():
-    with pytest.raises(chem.ChemError):
-        chem.fit_k([(1, 0.1)])
-    with pytest.raises(chem.ChemError):
-        chem.fit_k([(5, 0.1), (5, 0.2)])
-    with pytest.raises(chem.ChemError):
-        chem.fit_k([(5, -0.1), (10, -0.2)])
+def test_fit_origin_needs_two_levels():
+    assert chem.fit_origin([]) is None
+    assert chem.fit_origin([(5, 0.1), (5, 0.11)]) is None
+    assert chem.fit_origin([(5, 0.1), (10, 0.2)])["s"] is None  # 2 จุด ยังหา LOD ไม่ได้
 
 
-CAL = chem.CalibrationLike(k=0.004, lod=1.0, range_max=20)
+def test_fit_origin_noisy_gives_lod():
+    fit = chem.fit_origin([(5, 0.105), (10, 0.195), (15, 0.305), (20, 0.398)])
+    assert 0.019 < fit["k"] < 0.021
+    assert fit["r2"] > 0.99
+    assert fit["lod"] == pytest.approx(3.3 * fit["s"] / fit["k"])
+    assert fit["loq"] == pytest.approx(10 * fit["s"] / fit["k"])
 
 
-def test_interpret_shows_number():
-    r = chem.interpret(0.04, "VALID", CAL)              # 10 µg P/L
-    assert r.state == "ok" and r.p == pytest.approx(10)
-    assert r.as_eq == pytest.approx(10 * 74.92 / 30.97)
-    assert r.note == ""
+def test_blank_lod():
+    # σI = 2 บน I0 = 1000 → σA = 2/(1000·ln10), LOD = 3σA/k
+    assert chem.blank_lod(2, 1000, 0, 0.02) == pytest.approx(3 * 2 / (1000 * math.log(10)) / 0.02)
+    assert chem.blank_lod(None, 1000, 0, 0.02) is None
+    assert chem.blank_lod(2, 1000, 0, 0) is None
 
 
-def test_interpret_below_lod_and_negative():
-    r = chem.interpret(0.002, "VALID", CAL)             # 0.5 < LOD 1.0
-    assert r.state == "below_lod" and r.note == chem.BELOW_LOD_TEXT
-    assert chem.interpret(-0.01, "VALID", CAL).state == "below_lod"
+def test_judge():
+    fit = {"x_max": 20}
+    assert chem.judge(None, fit, 0.5)[0] == "invalid"
+    assert chem.judge(-0.1, fit, 0.5) == ("below", chem.BELOW_LOD_TEXT)
+    assert chem.judge(0.3, fit, 0.5) == ("below", chem.BELOW_LOD_TEXT)
+    assert chem.judge(12, fit, 0.5) == ("ok", "")
+    assert chem.judge(25, fit, 0.5)[0] == "above"
 
 
-def test_interpret_above_range_keeps_number_with_note():
-    r = chem.interpret(0.12, "VALID", CAL)              # 30 > 20
-    assert r.state == "ok" and r.p == pytest.approx(30) and "สูงกว่าจุดมาตรฐาน" in r.note
+def test_as_equivalent_factor():
+    assert chem.AS_PER_P == pytest.approx(74.92 / 30.97)
+    assert chem.BELOW_LOD_TEXT == "ต่ำกว่าที่เครื่องวัดได้"
 
 
-@pytest.mark.parametrize("a,qc,cal,state", [
-    (0.04, "RETRY", CAL, "qc"),
-    (0.04, "INVALID", CAL, "qc"),
-    (0.04, "VALID", None, "no_cal"),
-    (None, "VALID", CAL, "none"),
-])
-def test_interpret_without_number(a, qc, cal, state):
-    r = chem.interpret(a, qc, cal)
-    assert r.state == state and r.p is None and r.as_eq is None
+def standard_set(start_id=2, k=0.02, i0=1000.0):
+    return [reading(start_id + i, "standard", light_for(k * c, i0), conc=c) for i, c in enumerate([5, 10, 15, 20])]
+
+
+def test_compute_full_flow():
+    rs = [reading(1, "blank", 1000.0)] + standard_set() + [
+        reading(10, "sample", light_for(0.02 * 12), label="A"),
+        reading(11, "sample", light_for(0.02 * 13), label="A"),
+        reading(12, "sample", light_for(0.02 * 30), label="B"),
+    ]
+    st = chem.compute(rs)
+    assert st["fit"]["k"] == pytest.approx(0.02)
+    assert st["fit"]["pass"] is True
+    assert [l["conc"] for l in st["levels"]] == [5, 10, 15, 20]
+    a1, a2, b = st["samples"]
+    assert a1["c"] == pytest.approx(12) and a1["status"] == "ok"
+    assert a1["as_eq"] == pytest.approx(12 * chem.AS_PER_P)
+    assert b["status"] == "above"
+    ga = st["sample_groups"][0]
+    assert ga["label"] == "A" and ga["n"] == 2
+    assert ga["c"] == pytest.approx(12.5)
+    assert ga["sd"] == pytest.approx(math.sqrt(0.5))
+
+
+def test_compute_uses_latest_blank_before_each_reading():
+    rs = [reading(1, "blank", 1000.0)] + standard_set() + [
+        reading(10, "blank", 900.0),                       # แสงเลื่อน วัด Blank ใหม่
+        reading(11, "sample", light_for(0.02 * 10, i0=900.0), label="S"),
+    ]
+    st = chem.compute(rs)
+    s = st["samples"][0]
+    assert s["i0"] == 900.0 and s["blank_id"] == 10
+    assert s["c"] == pytest.approx(10)
+    assert all(x["i0"] == 1000.0 for x in st["standards"])
+
+
+def test_compute_blank_measured_after_is_used():
+    rs = standard_set(start_id=1) + [reading(9, "blank", 1000.0)]
+    st = chem.compute(rs)
+    assert all(x["i0"] == 1000.0 for x in st["standards"])
+    assert st["fit"]["k"] == pytest.approx(0.02)
+
+
+def test_compute_dark_subtracted():
+    rs = [reading(1, "dark", 50.0), reading(2, "blank", 1050.0),
+          reading(3, "standard", light_for(0.1, 1050, 50), conc=5),
+          reading(4, "standard", light_for(0.2, 1050, 50), conc=10)]
+    st = chem.compute(rs)
+    assert st["fit"]["k"] == pytest.approx(0.02)
+    assert st["fit"]["pass"] is False  # มีแค่ 2 ระดับ
+
+
+def test_compute_sample_states():
+    st = chem.compute([reading(1, "sample", 500.0, label="x")])
+    assert st["samples"][0]["status"] == "invalid"
+    assert st["samples"][0]["text"] == "ยังไม่ได้วัด Blank"
+    st = chem.compute([reading(1, "blank", 1000.0), reading(2, "sample", 500.0, label="x")])
+    assert st["samples"][0]["status"] == "nofit"
+    assert st["fit"] is None
+
+
+def test_compute_below_lod_uses_blank_noise():
+    rs = [reading(1, "blank", 1000.0, sd=20.0)] + standard_set() + [
+        reading(10, "sample", light_for(0.02 * 0.5), label="low")]
+    st = chem.compute(rs)
+    assert st["fit"]["lod_from"] == "ความแกว่งของแสงตอนวัด Blank"
+    assert st["fit"]["lod"] > 0.5
+    assert st["samples"][0]["status"] == "below"
+    assert st["sample_groups"][0]["status"] == "below"

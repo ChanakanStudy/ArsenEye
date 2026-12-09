@@ -278,3 +278,5 @@ td.nowrap, .nowrap { white-space: nowrap; }
 .gogo-panel.sim .gg-dot { background: var(--yellow); }
 .gogo-panel b.num { font-size: 1.15rem; }
 .autofilled { box-shadow: 0 0 0 3px color-mix(in srgb, var(--sky) 30%, transparent) !important; border-color: var(--sky) !important; }
+
+.nowrap { white-space: nowrap; }

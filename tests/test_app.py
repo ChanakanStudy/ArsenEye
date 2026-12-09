@@ -1,24 +1,27 @@
-import math
 import re
+
+import pytest
 
 from app import chem
 
-MENU = ["/", "/samples", "/runs", "/gogo", "/linearity", "/calibrations", "/data", "/about"]
+MENU = ["/", "/history", "/gogo", "/help"]
+
+
+def light_for(a, i0=1000.0):
+    return i0 / 10 ** a
 
 
 def test_menu_pages_load(client):
-    for url in MENU + ["/samples/new", "/runs/new"]:
+    for url in MENU:
         r = client.get(url)
         assert r.status_code == 200, url
         assert "ArsenEye" in r.text
 
 
-def test_cut_pages_are_gone(client):
-    for url in ["/sites", "/trends", "/anomalies", "/measure/image", "/api/trends", "/api/sites"]:
+def test_removed_pages_are_gone(client):
+    for url in ["/samples", "/runs", "/runs/new", "/calibrations", "/data", "/linearity", "/about",
+                "/sites", "/trends", "/api/runs/1"]:
         assert client.get(url).status_code == 404, url
-    assert client.post("/demo/seed").status_code in (404, 405)
-    assert client.post("/api/runs", json={}).status_code in (404, 405)
-    assert client.post("/data/import").status_code in (404, 405)
 
 
 def test_gogo_page_has_no_simulate_button(client):
@@ -26,92 +29,99 @@ def test_gogo_page_has_no_simulate_button(client):
     assert "btn-sim" not in page and "โหมดจำลอง</button>" not in page
 
 
-def test_404(client):
-    assert client.get("/samples/99999").status_code == 404
-    assert client.get("/api/runs/99999").json()["detail"]
+def test_lab_page_shows_steps_and_warning(client):
+    page = client.get("/").text
+    for text in ["วัด Blank", "วัดสารมาตรฐาน", "วัดตัวอย่าง", chem.EQUIV_NOTE]:
+        assert text in page
 
 
-def _new_sample(client, code):
-    r = client.post("/samples", data={"code": code, "collector": "ทีม"}, follow_redirects=False)
+def _new_exp(client):
+    r = client.post("/experiments/new", follow_redirects=False)
     assert r.status_code == 303
-    return int(r.headers["location"].split("/")[2].split("?")[0])
+    page = client.get("/").text
+    return int(re.search(r"/experiments/(\d+)/export\.csv", page).group(1))
 
 
-def _new_run(client, sample_id, **data):
-    form = {"sample_id": sample_id, "qc_status": "VALID", **data}
-    r = client.post("/runs/new", data=form, follow_redirects=False)
-    assert r.status_code == 303, r.text
-    return r.headers["location"]
+def _post(client, exp, **body):
+    r = client.post(f"/api/experiments/{exp}/readings", json={"how": "manual", **body})
+    assert r.status_code == 200, r.text
+    return r.json()
 
 
-def test_run_without_calibration_keeps_a_only(client):
-    sid = _new_sample(client, "T-001")
-    loc = _new_run(client, sid, i_dark="10", i0="210", i="110")
-    run_id = int(loc.split("/")[2].split("?")[0])
-    d = client.get(f"/api/runs/{run_id}").json()
-    assert d["a"] == round(math.log10(2), 5)
-    assert d["result"] == "no_cal" and d["p_ug_l"] is None
+def test_measure_flow_computes_concentration(client):
+    exp = _new_exp(client)
+    st = client.get(f"/api/experiments/{exp}").json()
+    assert st["experiment"]["levels"] == [5, 10, 15, 20]
+    assert st["fit"] is None and st["samples"] == []
+
+    _post(client, exp, kind="blank", raw=1000)
+    for c in [5, 10, 15, 20]:
+        st = _post(client, exp, kind="standard", conc=c, raw=light_for(0.02 * c))
+    assert st["fit"]["k"] == pytest.approx(0.02)
+    assert st["fit"]["pass"] is True
+
+    st = _post(client, exp, kind="sample", label="บ่อ 1", raw=light_for(0.02 * 8))
+    s = st["samples"][-1]
+    assert s["label"] == "บ่อ 1" and s["status"] == "ok"
+    assert s["c"] == pytest.approx(8)
+    assert s["as_eq"] == pytest.approx(8 * 74.92 / 30.97)
+
+    st = _post(client, exp, kind="sample", raw=light_for(0.02 * 9))
+    assert st["samples"][-1]["label"] == "ตัวอย่าง 2"  # ไม่ใส่ชื่อ ตั้งให้เอง
+
+    # ลบค่าที่วัดผิด แล้วผลคำนวณใหม่
+    wrong = _post(client, exp, kind="standard", conc=20, raw=light_for(0.9))
+    assert wrong["fit"]["r2"] < 0.99
+    rid = wrong["standards"][-1]["id"]
+    st = client.delete(f"/api/readings/{rid}").json()
+    assert st["fit"]["r2"] == pytest.approx(1.0)
+
+    csv = client.get(f"/experiments/{exp}/export.csv")
+    assert csv.status_code == 200 and "text/csv" in csv.headers["content-type"]
+    assert "บ่อ 1" in csv.text and chem.EQUIV_NOTE in csv.text
+
+    assert "บ่อ 1" in client.get("/history").text
 
 
-def test_run_needs_light_values(client):
-    sid = _new_sample(client, "T-002")
-    r = client.post("/runs/new", data={"sample_id": sid, "qc_status": "VALID", "i0": "200"}, follow_redirects=False)
-    assert "err=" in r.headers["location"]
+def test_below_lod_shows_text_and_csv_leaves_number_blank(client):
+    exp = _new_exp(client)
+    _post(client, exp, kind="blank", raw=1000, sd=20)
+    for c in [5, 10, 15, 20]:
+        _post(client, exp, kind="standard", conc=c, raw=light_for(0.02 * c))
+    st = _post(client, exp, kind="sample", label="ต่ำ", raw=light_for(0.02 * 0.3))
+    assert st["samples"][-1]["status"] == "below"
+    assert st["samples"][-1]["text"] == chem.BELOW_LOD_TEXT
+    row = next(l for l in client.get(f"/experiments/{exp}/export.csv").text.splitlines() if l.startswith("ต่ำ,"))
+    assert chem.BELOW_LOD_TEXT in row and ",0.3" not in row
 
 
-def test_calibration_flow_number_and_below_lod(client):
-    pts = "5, 0.021\n10, 0.039\n15, 0.062\n20, 0.079"
-    fit = client.post("/api/calibrations/fit", json={"points": pts}).json()
-    assert 0.0039 < fit["k"] < 0.0041 and fit["lod"] > 0
-    client.post("/calibrations", data={"name": "test", "points": pts, "activate": "on"})
-
-    sid = _new_sample(client, "T-003")
-    # A = log10(200/100) ≈ 0.301 → P ≈ 75 µg P/L
-    loc = _new_run(client, sid, i0="200", i="100")
-    page = client.get(loc.split("?")[0]).text
-    run = client.get(f"/api/runs/{loc.split('/')[2].split('?')[0]}").json()
-    assert run["result"] == "ok"
-    assert abs(run["as_eq_ug_l"] - run["p_ug_l"] * chem.AS_PER_P) < 0.01
-    assert chem.EQUIV_NOTE in page and "µg P/L" in page
-    for word in ("ใกล้เกณฑ์", "เกินเกณฑ์"):
-        assert word not in page
-
-    # แสงเกือบเท่า Blank → ต่ำกว่า LOD
-    loc = _new_run(client, sid, i0="200", i="199.99")
-    assert chem.BELOW_LOD_TEXT in client.get(loc.split("?")[0]).text
-
-    # RETRY ไม่คำนวณ P
-    r = client.post("/runs/new", data={"sample_id": sid, "qc_status": "RETRY", "qc_reason": "ค่าแสงยังไม่นิ่ง"},
-                    follow_redirects=False)
-    rid = r.headers["location"].split("/")[2].split("?")[0]
-    assert client.get(f"/api/runs/{rid}").json()["result"] == "qc"
-
-    # เปลี่ยนค่า k แล้วคำนวณใหม่
-    pts2 = "10, 0.081\n20, 0.159\n30, 0.241"
-    k2 = client.post("/api/calibrations/fit", json={"points": pts2}).json()["k"]
-    client.post("/calibrations", data={"name": "k2", "points": pts2, "activate": "on"})
-    client.post("/calibrations/recompute")
-    run = client.get(f"/api/runs/{run['id']}").json()
-    assert abs(run["p_ug_l"] - math.log10(2) / k2) < 0.01
+def test_patch_experiment(client):
+    exp = _new_exp(client)
+    st = client.patch(f"/api/experiments/{exp}", json={"name": "กลุ่ม 3", "levels": "2, 4, 8", "unit": "ppm",
+                                                        "sample_ms": 99999}).json()
+    e = st["experiment"]
+    assert e["name"] == "กลุ่ม 3" and e["levels"] == [2, 4, 8] and e["unit"] == "ppm"
+    assert e["sample_ms"] == 20000
+    # การทดลองใหม่ใช้ชุดความเข้มข้นเดิมต่อ
+    nxt = _new_exp(client)
+    assert client.get(f"/api/experiments/{nxt}").json()["experiment"]["levels"] == [2, 4, 8]
 
 
-def test_calibration_delete_blocked_when_used(client):
-    page = client.get("/calibrations").text
-    ids = re.findall(r"/calibrations/(\d+)/delete", page)
-    # ค่าล่าสุดอยู่บนสุดของตาราง และถูกใช้คำนวณผลอยู่
-    r = client.post(f"/calibrations/{ids[0]}/delete", follow_redirects=False)
-    assert "err=" in r.headers["location"]
+def test_bad_readings_rejected(client):
+    exp = _new_exp(client)
+    url = f"/api/experiments/{exp}/readings"
+    assert client.post(url, json={"kind": "x", "raw": 1}).status_code == 422
+    assert client.post(url, json={"kind": "standard", "raw": 1}).status_code == 422
+    assert client.post(url, json={"kind": "standard", "raw": 1, "conc": 0}).status_code == 422
+    assert client.post("/api/experiments/99999/readings", json={"kind": "blank", "raw": 1}).status_code == 404
+    assert client.delete("/api/readings/99999").status_code == 404
 
 
-def test_csv_export(client):
-    text = client.get("/data/runs.csv").content.decode("utf-8-sig")
-    header = text.splitlines()[0]
-    assert "I0" in header and "P (µg P/L)" in header and "ไม่ใช่สารหนูจริง" in header
-    assert "T-003" in text and chem.BELOW_LOD_TEXT in text
-    assert "ΔA" not in text
-
-
-def test_sample_form_has_only_kept_fields(client):
-    page = client.get("/samples/new").text
-    for name in ("site_id", "collected_at", "color", "turbidity"):
-        assert f'name="{name}"' not in page
+def test_old_experiment_page_and_delete(client):
+    old = _new_exp(client)
+    _new_exp(client)
+    assert "กำลังดูการทดลองเก่า" in client.get(f"/experiments/{old}").text
+    r = client.post(f"/experiments/{old}/delete", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/history")
+    assert client.get(f"/experiments/{old}").status_code == 404
+    assert client.get("/experiments/99999").status_code == 404

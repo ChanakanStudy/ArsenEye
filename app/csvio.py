@@ -1,47 +1,57 @@
-"""ส่งออกผลการวัดเป็นไฟล์ CSV (UTF-8 พร้อม BOM เพื่อให้ Excel แสดงภาษาไทยได้)"""
+"""ส่งออกการทดลองหนึ่งครั้งเป็น CSV (UTF-8 พร้อม BOM เพื่อให้ Excel แสดงภาษาไทยได้)"""
 from __future__ import annotations
 
 import csv
 import io
-from datetime import datetime
-from typing import Optional
-
-from sqlmodel import Session, select
-
-from .chem import BELOW_LOD_TEXT
-from .models import Run, Sample
-
-EXPORT_COLUMNS = [
-    ("run_id", "รหัสรอบ"), ("sample_code", "รหัสตัวอย่าง"), ("measured_at", "วันเวลาวัด"),
-    ("temperature_c", "อุณหภูมิ (°C)"), ("i_dark", "I_dark"), ("i0", "I0"), ("i", "I"), ("a", "A"),
-    ("qc_status", "QC"), ("qc_reason", "เหตุผล QC"), ("p_ug_l", "P (µg P/L)"),
-    ("as_eq_ug_l", "ค่าเทียบ As (µg/L) จากฟอสเฟต ไม่ใช่สารหนูจริง"), ("result_note", "หมายเหตุผล"),
-    ("calibration_id", "ค่าสอบเทียบ"), ("note", "หมายเหตุ"),
-]
 
 
-def export_runs(session: Session, start: Optional[datetime] = None, end: Optional[datetime] = None) -> str:
-    q = select(Run, Sample).join(Sample, Run.sample_id == Sample.id)
-    if start:
-        q = q.where(Run.measured_at >= start)
-    if end:
-        q = q.where(Run.measured_at <= end)
-    rows = session.exec(q.order_by(Run.measured_at)).all()
+def _f(v, d=4):
+    return "" if v is None else round(v, d)
 
+
+def export_experiment(st: dict) -> str:
+    e, u, fit = st["experiment"], st["experiment"]["unit"], st["fit"]
     buf = io.StringIO()
     buf.write("﻿")
     w = csv.writer(buf)
-    w.writerow([label for _, label in EXPORT_COLUMNS])
-    for run, sample in rows:
-        below = run.result == "below_lod"
-        rec = {
-            "run_id": run.id, "sample_code": sample.code, "measured_at": run.measured_at,
-            "temperature_c": run.temperature_c, "i_dark": run.i_dark, "i0": run.i0, "i": run.i, "a": run.a,
-            "qc_status": run.qc_status, "qc_reason": run.qc_reason,
-            # ต่ำกว่า LOD: ไม่ส่งออกตัวเลข เพื่อไม่ให้ค่าที่เชื่อไม่ได้ถูกนำไปใช้ต่อ
-            "p_ug_l": BELOW_LOD_TEXT if below else run.p_ug_l,
-            "as_eq_ug_l": BELOW_LOD_TEXT if below else run.as_eq_ug_l,
-            "result_note": run.result_note, "calibration_id": run.calibration_id or "", "note": run.note,
-        }
-        w.writerow(["" if rec[k] is None else rec[k] for k, _ in EXPORT_COLUMNS])
+    w.writerow(["การทดลอง", e["name"] or f"การทดลอง #{e['id']}"])
+    w.writerow(["วันที่", e["created_at"].replace("T", " ")])
+    w.writerow(["หน่วยความเข้มข้น", u])
+    w.writerow(["หมายเหตุ", "ค่าเทียบเท่าจากฟอสเฟต ไม่ใช่การวัดสารหนูจริง"])
+    w.writerow([])
+
+    w.writerow(["ค่าอ้างอิง", "ค่าแสง", "SD", "วิธีอ่าน", "เวลา"])
+    for r in st["darks"]:
+        w.writerow(["Dark (ปิดไฟ)", _f(r["raw"], 2), _f(r["sd"], 2), r["how"], r["at"]])
+    for r in st["blanks"]:
+        w.writerow(["Blank (I0)", _f(r["raw"], 2), _f(r["sd"], 2), r["how"], r["at"]])
+    w.writerow([])
+
+    w.writerow([f"สารมาตรฐาน ({u})", "ค่าแสง I", "SD", "I0 ที่ใช้", "Dark ที่ใช้", "A", "วิธีอ่าน", "เวลา"])
+    for r in st["standards"]:
+        w.writerow([r["conc"], _f(r["raw"], 2), _f(r["sd"], 2), _f(r["i0"], 2), _f(r["dark"], 2), _f(r["a"], 5),
+                    r["how"], r["at"]])
+    if fit:
+        w.writerow([])
+        w.writerow(["เส้นตรง", "A = k·C"])
+        w.writerow(["k", _f(fit["k"], 6)])
+        w.writerow(["R²", _f(fit["r2"], 5)])
+        w.writerow([f"LOD ({u})", _f(fit["lod"], 4), fit["lod_from"] or ""])
+        w.writerow([f"LOQ ({u})", _f(fit["loq"], 4)])
+    w.writerow([])
+
+    w.writerow(["ตัวอย่าง", "ค่าแสง I", "SD", "I0 ที่ใช้", "Dark ที่ใช้", "A", f"ความเข้มข้น ({u})",
+                f"ค่าเทียบ As ({u})", "ผล", "วิธีอ่าน", "เวลา"])
+    for r in st["samples"]:
+        below = r["status"] == "below"
+        w.writerow([r["label"], _f(r["raw"], 2), _f(r["sd"], 2), _f(r["i0"], 2), _f(r["dark"], 2), _f(r["a"], 5),
+                    "" if below else _f(r["c"], 4), "" if below else _f(r["as_eq"], 4), r["text"] or "วัดได้",
+                    r["how"], r["at"]])
+    if any(g["n"] > 1 for g in st["sample_groups"]):
+        w.writerow([])
+        w.writerow(["สรุปตัวอย่าง", "จำนวนครั้ง", f"ความเข้มข้นเฉลี่ย ({u})", "SD", f"ค่าเทียบ As เฉลี่ย ({u})", "ผล"])
+        for g in st["sample_groups"]:
+            below = g["status"] == "below"
+            w.writerow([g["label"], g["n"], "" if below else _f(g["c"], 4), "" if below else _f(g["sd"], 4),
+                        "" if below else _f(g["as_eq"], 4), g["text"] or "วัดได้"])
     return buf.getvalue()
