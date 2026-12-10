@@ -3,6 +3,7 @@
 .venv.nosync/
 __pycache__/
 .pytest_cache/
-
+.claude/
+.impeccable/
 data/*.db
 data/uploads/

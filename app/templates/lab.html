@@ -104,6 +104,8 @@
   <span class="push">
     <button class="btn sm" type="button" id="b-light" hidden>{{ icon('bulb') }}<span>เปิดไฟ</span></button>
     <label class="check small">อ่านค่านาน <select id="b-ms">{% for ms in [2000, 3000, 5000] %}<option value="{{ ms }}" {{ 'selected' if exp.sample_ms == ms }}>{{ ms // 1000 }} วินาที</option>{% endfor %}</select></label>
+    <span class="check small"><label class="check"><input type="checkbox" id="b-beep"> เสียงเตือนเมื่อแสงนิ่ง</label>
+      <select id="b-beep-src" aria-label="เสียงเตือนดังที่"><option value="board">ดังที่บอร์ด</option><option value="pc">ดังที่คอม</option></select></span>
     <label class="check small"><input type="checkbox" id="b-manual"> กรอกค่าแสงเอง</label>
   </span>
 </div>
@@ -297,12 +299,40 @@
     const now = performance.now(); if (now - lastPaint < 150) return; lastPaint = now;
     $("b-live").textContent = v;
     const s = GoGo.summarize(recent);
-    const steady = recent.length >= 30 && (s.max - s.min) <= Math.max(3, s.mean * 0.01);
+    const tol = Math.max(4, s.mean * 0.01), steady = recent.length >= 30 && (s.max - s.min) <= tol;
+    // เสียงเตือน: ดังครั้งเดียวตอนเปลี่ยนจากแกว่งเป็นนิ่ง แล้วรอให้ค่าขยับชัด ๆ (เช่นเปลี่ยน cuvette) ก่อนดังอีก
+    if (steady && beepArmed) { beepArmed = false; if (!busy) beep(); }
+    else if (!steady && recent.length >= 30 && (s.max - s.min) > tol * 2) beepArmed = true;
     $("b-steady").className = "steady" + (steady ? " ok" : "");
     $("b-steady").textContent = recent.length < 30 ? "กำลังอ่าน…" : (steady ? "นิ่งแล้ว" : `ยังแกว่ง ±${fx((s.max - s.min) / 2, 1)}`);
     $("b-light").lastChild.textContent = lightOn ? "ปิดไฟ" : "เปิดไฟ";
     $("b-light").classList.toggle("primary", lightOn);
   });
+  // ---------------------------------------------------------------- เสียงเตือนเมื่อแสงนิ่ง (จำค่าไว้ในเบราว์เซอร์)
+  let beepArmed = true, audio = null;
+  const beepPref = (() => { try { return { on: true, src: "board", ...JSON.parse(localStorage.getItem("ae-beep") || "{}") }; } catch (e) { return { on: true, src: "board" }; } })();
+  $("b-beep").checked = beepPref.on; $("b-beep-src").value = beepPref.src; $("b-beep-src").disabled = !beepPref.on;
+  function pcBeep() {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+      o.frequency.value = 1046; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.2);
+    } catch (e) { /* เบราว์เซอร์ไม่รองรับเสียง */ }
+  }
+  function beep(force) {
+    if (!force && !$("b-beep").checked) return;
+    if ($("b-beep-src").value === "board" && link.connected) link.send(GoGo.commands.beep()).catch(pcBeep);
+    else pcBeep();
+  }
+  function saveBeep() {
+    $("b-beep-src").disabled = !$("b-beep").checked;
+    try { localStorage.setItem("ae-beep", JSON.stringify({ on: $("b-beep").checked, src: $("b-beep-src").value })); } catch (e) { /* ไม่เป็นไร */ }
+    if ($("b-beep").checked) beep(true);   // ลองเสียงให้ได้ยินทันที
+  }
+  $("b-beep").onchange = saveBeep; $("b-beep-src").onchange = saveBeep;
+  link.on("connect", () => { beepArmed = true; });
+
   $("b-light").onclick = () => link.setLight(!lightOn, settings).then(clearError).catch(showError);
   window.addEventListener("storage", () => { settings = GoGo.loadSettings(); paintBoard(); });
 
